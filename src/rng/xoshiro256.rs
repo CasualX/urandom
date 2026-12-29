@@ -146,6 +146,18 @@ impl ForkRng for Xoshiro256Rng {
 }
 
 #[test]
+fn zero_seed_matches_replacement_seed() {
+	let mut expected = Xoshiro256Rng::from_seed([1, 0, 0, 0]);
+	let mut direct = Xoshiro256Rng::from_seed([0; 4]);
+	let mut indirect = Xoshiro256Rng::from_rng(&mut MockRng::repeat(0));
+	for _ in 0..16 {
+		let value = expected.next_u64();
+		assert_eq!(direct.next_u64(), value);
+		assert_eq!(indirect.next_u64(), value);
+	}
+}
+
+#[test]
 fn fork_reseeds_degenerate_zero_state() {
 	let rand = Xoshiro256Rng { state: [0; 4] };
 	let (left, right) = rand.fork();
