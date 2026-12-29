@@ -306,7 +306,6 @@ impl<const N: usize> fmt::Debug for ChaChaState<N> {
 #[cfg(feature = "serde")]
 mod s;
 
-#[cfg(feature = "getrandom")]
 #[cfg(test)]
 mod tests;
 

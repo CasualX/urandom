@@ -188,6 +188,7 @@ fn chacha20_test_vectors() {
 	);
 }
 
+#[cfg(feature = "getrandom")]
 #[test]
 fn test_randomness() {
 	let mut rand = ChaCha20Rng::new();
@@ -202,6 +203,7 @@ fn test_randomness() {
 	assert_ne!(words1, words2);
 }
 
+#[cfg(feature = "getrandom")]
 #[test]
 fn test_fill_bytes() {
 	crate::rng::tests::check_fill_bytes(&mut ChaCha20Rng::new());
@@ -252,11 +254,59 @@ fn fill_block_boundary_vectors() {
 	}
 }
 
-#[cfg(feature = "serde")]
+#[test]
+fn consecutive_fills_preserve_stream_order() {
+	fn check<const N: usize>() where ChaChaRng<N>: SecureRng {
+		// Two full caches and a trailing byte, split at every possible offset.
+		const LEN: usize = 2 * mem::size_of::<ChaChaOutput>() + 1;
+		let mut whole = ChaChaRng::<N>::from_seed_u64(42);
+		let expected = whole.random_bytes::<LEN>();
+		let next = whole.next_u64();
+
+		for split in 0..=LEN {
+			let mut rand = ChaChaRng::<N>::from_seed_u64(42);
+			let mut bytes = [0; LEN];
+			rand.fill_bytes(&mut bytes[..split]);
+			rand.fill_bytes(&mut bytes[split..]);
+			assert_eq!(bytes, expected, "ChaCha{N} split at {split}");
+			assert_eq!(rand.next_u64(), next, "ChaCha{N} after split at {split}");
+		}
+	}
+
+	check::<8>();
+	check::<12>();
+	check::<20>();
+}
+
+#[cfg(all(feature = "getrandom", feature = "serde"))]
 #[test]
 fn serde() {
 	crate::rng::tests::check_serde_initial_state(ChaCha12Rng::new());
 	crate::rng::tests::check_serde_middle_state(ChaCha12Rng::new());
+}
+
+#[cfg(feature = "serde")]
+#[test]
+fn serde_requires_matching_round_count() {
+	fn check<const N: usize>() where ChaChaRng<N>: SecureRng {
+		let mut rand = ChaChaRng::<N>::from_seed_u64(42);
+		let initial = serde_json::to_value(&rand).unwrap();
+		let _ = rand.next_u32();
+		let cached = serde_json::to_value(&rand).unwrap();
+
+		for mut saved in [initial, cached] {
+			assert_eq!(serde_json::from_value::<ChaCha8Rng>(saved.clone()).is_ok(), N == 8);
+			assert_eq!(serde_json::from_value::<ChaCha12Rng>(saved.clone()).is_ok(), N == 12);
+			assert_eq!(serde_json::from_value::<ChaCha20Rng>(saved.clone()).is_ok(), N == 20);
+
+			saved["state"].as_array_mut().unwrap().remove(0);
+			assert!(serde_json::from_value::<ChaChaRng<N>>(saved).is_err());
+		}
+	}
+
+	check::<8>();
+	check::<12>();
+	check::<20>();
 }
 
 #[cfg(feature = "serde")]
