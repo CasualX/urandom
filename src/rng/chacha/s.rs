@@ -44,6 +44,7 @@ where
 impl<const N: usize> serde::Serialize for ChaChaState<N> {
 	fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
 		[
+			N as u32,
 			self.seed[0], self.seed[1], self.seed[2], self.seed[3],
 			self.seed[4], self.seed[5], self.seed[6], self.seed[7],
 			self.counter[0], self.counter[1], self.stream[0], self.stream[1],
@@ -53,7 +54,11 @@ impl<const N: usize> serde::Serialize for ChaChaState<N> {
 
 impl<'de, const N: usize> serde::Deserialize<'de> for ChaChaState<N> {
 	fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-		let values = <[u32; 12]>::deserialize(deserializer)?;
+		// Formats such as JSON discard the outer newtype name.
+		let [rounds, values @ ..] = <[u32; 13]>::deserialize(deserializer)?;
+		if rounds != N as u32 {
+			return Err(serde::de::Error::custom(format_args!("expected {N} ChaCha rounds, found {rounds}")));
+		}
 		Ok(ChaChaState {
 			seed: [values[0], values[1], values[2], values[3], values[4], values[5], values[6], values[7]],
 			counter: [values[8], values[9]],

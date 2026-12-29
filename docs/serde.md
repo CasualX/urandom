@@ -38,14 +38,10 @@ The others do not serialize.
 ### ChaCha
 
 `ChaCha8Rng`, `ChaCha12Rng`, and `ChaCha20Rng` expose distinct newtype names to
-Serde. A backend that preserves and checks newtype struct names can therefore
-retain the round-count identity.
-
-That identity is not guaranteed by Serde itself. Formats such as JSON ignore
-newtype names, so their serialized ChaCha values do not identify the round count.
-Deserialization still targets a concrete Rust type, but accidentally
-reading a snapshot as another ChaCha round count may succeed and resume a
-different stream.
+Serde. For formats such as JSON that discard these names, the first word of the
+13-word `state` array also records the round count (8, 12, or 20).
+Deserialization rejects a missing round count or one that differs from the
+requested generator, even when the snapshot contains buffered output.
 
 Serialized ChaCha state contains the secret seed and buffered keystream.
 Anyone who obtains it can reproduce the stream. It must be protected

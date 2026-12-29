@@ -51,7 +51,9 @@ fn serde_state_reproducibility_vectors() {
 	const SPLITTABLE: &str = r#"{"state":11400714819323198527,"gamma":11400714819323198485}"#;
 	const WYRAND: &str = r#"{"state":3257665815644502223}"#;
 	const XOSHIRO: &str = r#"{"state":[14781993660996615170,15162131492471177412,4387123674275312071,9390829987253819269]}"#;
-	const CHACHA: &str = r#"{"state":[42,0,42,0,42,0,42,0,1,0,0,0]}"#;
+	const CHACHA8: &str = r#"{"state":[8,42,0,42,0,42,0,42,0,1,0,0,0]}"#;
+	const CHACHA12: &str = r#"{"state":[12,42,0,42,0,42,0,42,0,1,0,0,0]}"#;
+	const CHACHA20: &str = r#"{"state":[20,42,0,42,0,42,0,42,0,1,0,0,0]}"#;
 
 	let mut splittable = SplittableRandom::from_seed_u64(42);
 	let _ = splittable.next_u32();
@@ -71,13 +73,13 @@ fn serde_state_reproducibility_vectors() {
 	let mut xoshiro: Xoshiro256Rng = serde_json::from_str(XOSHIRO).unwrap();
 	assert_eq!(xoshiro.next_u64(), 0x519e_4174_576f_3791);
 
-	assert_eq!(serde_json::to_string(&ChaCha8Rng::from_seed_u64(42)).unwrap(), CHACHA);
-	assert_eq!(serde_json::to_string(&ChaCha12Rng::from_seed_u64(42)).unwrap(), CHACHA);
-	assert_eq!(serde_json::to_string(&ChaCha20Rng::from_seed_u64(42)).unwrap(), CHACHA);
+	assert_eq!(serde_json::to_string(&ChaCha8Rng::from_seed_u64(42)).unwrap(), CHACHA8);
+	assert_eq!(serde_json::to_string(&ChaCha12Rng::from_seed_u64(42)).unwrap(), CHACHA12);
+	assert_eq!(serde_json::to_string(&ChaCha20Rng::from_seed_u64(42)).unwrap(), CHACHA20);
 
-	let mut chacha8: ChaCha8Rng = serde_json::from_str(CHACHA).unwrap();
-	let mut chacha12: ChaCha12Rng = serde_json::from_str(CHACHA).unwrap();
-	let mut chacha20: ChaCha20Rng = serde_json::from_str(CHACHA).unwrap();
+	let mut chacha8: ChaCha8Rng = serde_json::from_str(CHACHA8).unwrap();
+	let mut chacha12: ChaCha12Rng = serde_json::from_str(CHACHA12).unwrap();
+	let mut chacha20: ChaCha20Rng = serde_json::from_str(CHACHA20).unwrap();
 	assert_eq!(chacha8.next_u64(), 0x2adf_5af2_8e8c_7b1b);
 	assert_eq!(chacha12.next_u64(), 0x33fe_74a6_25a4_8b0d);
 	assert_eq!(chacha20.next_u64(), 0xbadf_9172_673a_7168);
