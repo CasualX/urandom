@@ -7,31 +7,42 @@ pub struct ReproVector {
 	pub f32_bits: u32,
 	pub f64_bits: u64,
 	pub bytes: [u8; 17],
-	pub after_jump: u64,
 	pub fork_left: u64,
 	pub fork_right: u64,
 }
 
 impl ReproVector {
 	#[track_caller]
-	pub fn check<R: JumpRng>(&self, mut rand: Random<R>) {
-		let expected = self;
+	pub fn check<R: ForkRng>(&self, mut rand: Random<R>) {
+		self.check_draws(&mut rand);
+		self.check_fork(rand);
+	}
 
-		assert_eq!(rand.next_u32(), expected.u32_value, "next_u32");
-		assert_eq!(rand.next_u64(), expected.u64_value, "next_u64");
-		assert_eq!(rand.next_f32().to_bits(), expected.f32_bits, "next_f32");
-		assert_eq!(rand.next_f64().to_bits(), expected.f64_bits, "next_f64");
+	#[track_caller]
+	pub fn check_jump<R: JumpRng + ForkRng>(&self, mut rand: Random<R>, after_jump: u64) {
+		self.check_draws(&mut rand);
+		rand.jump();
+		assert_eq!(rand.next_u64(), after_jump, "jump");
+		self.check_fork(rand);
+	}
+
+	#[track_caller]
+	fn check_draws<R: Rng>(&self, rand: &mut Random<R>) {
+		assert_eq!(rand.next_u32(), self.u32_value, "next_u32");
+		assert_eq!(rand.next_u64(), self.u64_value, "next_u64");
+		assert_eq!(rand.next_f32().to_bits(), self.f32_bits, "next_f32");
+		assert_eq!(rand.next_f64().to_bits(), self.f64_bits, "next_f64");
 
 		let mut bytes = [0u8; 17];
 		rand.fill_bytes(&mut bytes);
-		assert_eq!(bytes, expected.bytes, "fill_bytes");
+		assert_eq!(bytes, self.bytes, "fill_bytes");
+	}
 
-		rand.jump();
-		assert_eq!(rand.next_u64(), expected.after_jump, "jump");
-
+	#[track_caller]
+	fn check_fork<R: ForkRng>(&self, rand: Random<R>) {
 		let (mut left, mut right) = rand.fork();
-		assert_eq!(left.next_u64(), expected.fork_left, "fork left");
-		assert_eq!(right.next_u64(), expected.fork_right, "fork right");
+		assert_eq!(left.next_u64(), self.fork_left, "fork left");
+		assert_eq!(right.next_u64(), self.fork_right, "fork right");
 	}
 }
 
@@ -98,26 +109,27 @@ fn test_trait_object() {
 
 #[test]
 fn test_split_rng() {
-	fn test<R: JumpRng + Clone>(rand: &mut Random<R>) {
-		let _ = rand.split();
+	#[track_caller]
+	fn check<R: JumpRng + Clone>(mut rand: Random<R>) {
+		let mut current = rand.clone();
+		let mut jumped = rand.clone();
+		jumped.jump();
+		let mut child = rand.split();
+		assert_eq!(child.next_u64(), current.next_u64());
+		assert_eq!(rand.next_u64(), jumped.next_u64());
+		assert_ne!(rand.next_u64(), child.next_u64());
 	}
-	test(&mut crate::seeded(42));
-	#[cfg(feature = "getrandom")]
-	test(&mut crate::new());
-	test(&mut SplittableRandom::from_seed_u64(42));
-	test(&mut WyrandRng::from_seed_u64(42));
 
-	let mut rand = crate::seeded(42);
-	let mut current = rand.clone();
-	let mut child = rand.split();
-	assert_eq!(child.next_u64(), current.next_u64());
-	assert_ne!(rand.next_u64(), child.next_u64());
+	check(crate::seeded(42));
+	check(ChaCha8Rng::from_seed_u64(42));
+	check(ChaCha12Rng::from_seed_u64(42));
+	check(ChaCha20Rng::from_seed_u64(42));
 }
 
 #[test]
 fn test_fork_rng() {
 	#[track_caller]
-	fn check<R: JumpRng>(rand: Random<R>) {
+	fn check<R: ForkRng>(rand: Random<R>) {
 		let (mut left, mut right) = rand.fork();
 		assert_ne!(left.next_u64(), right.next_u64());
 	}
@@ -131,7 +143,7 @@ fn test_fork_rng() {
 #[test]
 fn recursive_forks_are_distinct() {
 	#[track_caller]
-	fn check<R: JumpRng>(rand: Random<R>) {
+	fn check<R: ForkRng>(rand: Random<R>) {
 		let (left, right) = rand.fork();
 		let (mut left_left, mut left_right) = left.fork();
 		let (mut right_left, mut right_right) = right.fork();
@@ -154,7 +166,7 @@ fn recursive_forks_are_distinct() {
 #[test]
 fn forks_are_reproducible() {
 	#[track_caller]
-	fn check<R: JumpRng + Clone>(rand: Random<R>) {
+	fn check<R: ForkRng + Clone>(rand: Random<R>) {
 		let (mut left1, mut right1) = rand.clone().fork();
 		let (mut left2, mut right2) = rand.fork();
 		assert_eq!(left1.next_u64(), left2.next_u64());

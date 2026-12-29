@@ -103,13 +103,7 @@ impl Rng for SplittableRandom {
 	}
 }
 
-impl JumpRng for SplittableRandom {
-	/// Advances the generator by 2<sup>40</sup> state transitions.
-	#[inline]
-	fn jump(&mut self) {
-		self.state = self.state.wrapping_add(self.gamma << 40);
-	}
-
+impl ForkRng for SplittableRandom {
 	/// Continues this stream on the left and splits off a newly parameterized stream on the right.
 	#[inline]
 	fn fork(mut self) -> (Self, Self) {
@@ -156,9 +150,8 @@ fn test_from_seed() {
 		f32_bits: 0x3faf_b365,
 		f64_bits: 0x3ffb_59f4_db30_5829,
 		bytes: [0xb2, 0x92, 0xb7, 0x24, 0xcd, 0x3c, 0xed, 0xc7, 0x71, 0x13, 0x1f, 0x6a, 0xf1, 0x6c, 0xaf, 0x4e, 0x4e],
-		after_jump: 0xcf49_9e1c_6b09_c30e,
-		fork_left: 0x0cb7_7244_bd3a_9a70,
-		fork_right: 0x873a_aa0e_faa8_4051,
+		fork_left: 0x10b3_8b59_6599_c02e,
+		fork_right: 0xdad3_0107_3627_1fdb,
 	}.check(SplittableRandom::from_seed([1, 2]));
 }
 
@@ -170,9 +163,8 @@ fn test_from_seed_u64() {
 		f32_bits: 0x3fc8_0d2a,
 		f64_bits: 0x3ff5_81ce_1ff0_e4ae,
 		bytes: [0xf2, 0x23, 0x48, 0x24, 0x5a, 0x58, 0xbc, 0x09, 0x06, 0xdb, 0x80, 0x3c, 0xfa, 0x31, 0x44, 0xde, 0x5d],
-		after_jump: 0x315a_be1a_f4f6_78c8,
-		fork_left: 0xac82_cf3b_134f_bd02,
-		fork_right: 0x28f6_43a1_c345_54ee,
+		fork_left: 0x9e54_d738_297f_77ae,
+		fork_right: 0x7df8_5876_a990_d919,
 	}.check(SplittableRandom::from_seed_u64(42));
 }
 

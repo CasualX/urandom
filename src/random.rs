@@ -130,7 +130,7 @@ impl<R: Rng + ?Sized> Random<R> {
 	/// assert_ne!(left.random::<u64>(), right.random::<u64>());
 	/// ```
 	#[inline]
-	pub fn fork(self) -> (Self, Self) where R: rng::JumpRng + Sized {
+	pub fn fork(self) -> (Self, Self) where R: rng::ForkRng + Sized {
 		let (left, right) = self.rng.fork();
 		(Random::from(left), Random::from(right))
 	}

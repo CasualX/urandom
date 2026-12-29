@@ -91,13 +91,7 @@ impl Rng for WyrandRng {
 	}
 }
 
-impl JumpRng for WyrandRng {
-	/// Advances the generator by 2<sup>40</sup> state transitions.
-	#[inline]
-	fn jump(&mut self) {
-		jump(&mut self.state)
-	}
-
+impl ForkRng for WyrandRng {
 	/// Derives two new starting points from this generator.
 	///
 	/// Wyrand has only 64 bits of state and a fixed increment, so its descendants are not guaranteed to occupy disjoint streams.
@@ -125,9 +119,8 @@ fn test_from_seed() {
 		f32_bits: 0x3fe6_f880,
 		f64_bits: 0x3ff0_a382_5ad7_3267,
 		bytes: [0x29, 0x1c, 0x67, 0x5d, 0xc1, 0xad, 0xc0, 0x8a, 0x0d, 0x79, 0x5d, 0x52, 0x52, 0xaa, 0xb0, 0x74, 0xf0],
-		after_jump: 0xa945_e100_02c7_3ef7,
-		fork_left: 0x6870_fd83_aa2a_cb3c,
-		fork_right: 0x90ee_b789_3f17_8d3f,
+		fork_left: 0x930e_a97f_73e8_d845,
+		fork_right: 0x5160_4422_4390_01f1,
 	}.check(WyrandRng::from_seed(42));
 }
 
@@ -161,9 +154,4 @@ const P1: u64 = 0x8bb84b93962eacc9;
 fn wyrand(seed: &mut u64) -> u64 {
 	*seed = seed.wrapping_add(P0);
 	rapid_mix(*seed ^ P1, *seed)
-}
-
-#[inline]
-fn jump(seed: &mut u64) {
-	*seed = seed.wrapping_add(P0 << 40);
 }

@@ -188,8 +188,8 @@ calls to the operating system. Byte-filling methods bypass that word buffer and
 request the destination bytes directly from the system source.
 
 SystemRng is normally much slower than expanding a seed with ChaCha, Xoshiro, or
-SplittableRandom. It also cannot reproduce a run, be serialized as deterministic
-state, or create deterministic child streams. Use ChaCha12 when the normal goal is
+SplittableRandom. It cannot reproduce a run or serialize deterministic state.
+Create a fresh `SystemRng` for each worker. Use ChaCha12 when the normal goal is
 secure application randomness; use SystemRng specifically when direct system output
 is the desired behavior.
 

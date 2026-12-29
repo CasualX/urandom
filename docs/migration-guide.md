@@ -43,7 +43,6 @@ when generating arbitrary plain-data types from their native in-memory represent
 `getentropy` and `getentropy_uninit` likewise now accept byte buffers only.
 
 The low-level operations were removed from the `Random` struct.
-If exact low-level calls are needed, import `urandom::rng::{Rng, JumpRng}`; `Random<R>` dereferences to its inner generator.
 
 ## Rename concrete generators
 

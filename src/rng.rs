@@ -18,7 +18,7 @@
 //!
 //! The random stream of each deterministic generator in this module is part of its stable API.
 //! Across SemVer-compatible releases, a concrete generator initialized from the same explicit seed or state
-//! produces identical output on supported targets when given the same sequence of [`Rng`] and [`JumpRng`] calls and arguments.
+//! produces identical output on supported targets when given the same sequence of [`Rng`], [`JumpRng`], and [`ForkRng`] calls and arguments.
 //! The generator algorithm, seed expansion, and behavior of those calls will not be changed, including for performance improvements.
 //!
 //! The exact call sequence is part of the input to this guarantee. For example, one [`Rng::next_u64`] call
@@ -132,11 +132,18 @@ pub trait Rng: Sealed {
 	fn fill_bytes(&mut self, buf: &mut [MaybeUninit<u8>]);
 }
 
-/// Random number generator interface for generators that support jumping ahead.
+/// A generator that can jump ahead or select another stream.
+///
+/// [`Random::split`] uses this operation to distribute streams from a single coordinator.
 pub trait JumpRng: Rng {
-	/// Advances the generator's state by a large, implementation-defined distance.
+	/// Advances the generator to the next stream or by a large, implementation-defined distance.
 	fn jump(&mut self);
+}
 
+/// A generator that can recursively divide into two deterministic streams.
+///
+/// [`Random::fork`] allows either descendant to fork again.
+pub trait ForkRng: Rng {
 	/// Consumes this generator and returns two deterministically derived descendants.
 	fn fork(self) -> (Self, Self) where Self: Sized;
 }
