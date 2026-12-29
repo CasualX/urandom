@@ -402,9 +402,11 @@ impl<R: Rng + ?Sized> Random<R> {
 
 	/// Returns a shared reference to one element of the slice, selected in proportion to its weight.
 	///
-	/// The weight function receives elements in index order. Weights which are not
-	/// strictly greater than `W::default()` are skipped. `total` and the remaining
-	/// semantics are the same as [`weighted_index`](Random::weighted_index).
+	/// The weight function receives elements in index order.
+	/// See [`weighted_index`](Random::weighted_index) for how weights and `total` determine the result.
+	///
+	/// With floating-point weights, rounding can cause this method to return
+	/// `None` even when `total` equals the sum of the positive weights.
 	///
 	/// # Examples
 	///
@@ -433,9 +435,14 @@ impl<R: Rng + ?Sized> Random<R> {
 	/// is selected. Weights which are not strictly greater than `T::default()` are
 	/// skipped. For floating-point weights this also skips `NaN`.
 	///
-	/// Returns `None` if `total` is not strictly greater than `T::default()`, or if
-	/// the sampled value lies in the unused remainder when the positive weights
-	/// sum to less than `total`.
+	/// Returns `None` if `total` is not strictly greater than zero, if the uniform
+	/// sampler cannot be constructed, or if the sampled value falls in the unused
+	/// remainder when the positive weights sum to less than `total`.
+	///
+	/// With floating-point weights, rounding during sampling or subtraction can
+	/// leave the sampled value unassigned even when `total` equals the sum of the
+	/// positive weights. In that case this method returns `None`. To guarantee a
+	/// selection, use nonnegative integer weights with a positive `total` equal to their sum.
 	///
 	/// # Examples
 	///
@@ -489,12 +496,12 @@ impl<R: Rng + ?Sized> Random<R> {
 		}
 	}
 
-	/// Randomly selects up to _n_ elements and moves them into the start of the slice.
+	/// Randomly selects up to `n` elements without replacement and moves them
+	/// to the start of the slice in shuffled order.
 	///
-	/// The selected elements are shuffled, and elements after the selected prefix may also be reordered by the selection process.
-	/// If `n` is greater than or equal to the slice length, this shuffles the whole slice.
-	///
-	/// Returns the first _n_ shuffled elements and consumes _n_ values from the Rng.
+	/// Returns the selected prefix of length `n.min(slice.len())`. The remaining
+	/// elements may also be reordered. If `n >= slice.len()`, the whole slice is
+	/// shuffled and returned.
 	#[inline]
 	pub fn partial_shuffle<'a, T>(&mut self, slice: &'a mut [T], n: usize) -> &'a mut [T] {
 		let len = slice.len();
