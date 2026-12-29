@@ -55,7 +55,7 @@ impl Xoshiro256Rng {
 
 	/// Creates a new instance directly from its native 256-bit seed.
 	///
-	/// Callers are responsible for supplying a suitable seed; in particular, the all-zero seed causes the generator to produce only zeros.
+	/// The all-zero seed is replaced with `[1, 0, 0, 0]` to avoid getting stuck in the zero state.
 	///
 	/// # Examples
 	///
@@ -66,7 +66,11 @@ impl Xoshiro256Rng {
 	/// ```
 	#[inline]
 	pub fn from_seed(seed: [u64; 4]) -> Random<Xoshiro256Rng> {
-		Random::from(Xoshiro256Rng { state: seed })
+		let [mut a, b, c, d] = seed;
+		if (a | b) | (c | d) == 0 {
+			a = 1;
+		}
+		Random::from(Xoshiro256Rng { state: [a, b, c, d] })
 	}
 
 	/// Creates a reproducible instance by expanding a 64-bit seed into the native 256-bit seed.
