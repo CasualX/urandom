@@ -75,6 +75,25 @@ fn test_log_normal_cv() {
 }
 
 #[test]
+fn test_log_normal_small_cv() {
+	let d = LogNormal::from_mean_cv(1.0f32, 1e-4);
+	assert!((d.from_zscore(1.0) - 1.0001).abs() <= f32::EPSILON);
+	assert!((d.from_zscore(-1.0) - 0.9999).abs() <= f32::EPSILON);
+
+	let d = LogNormal::from_mean_cv(1.0f64, 1e-9);
+	assert!((d.from_zscore(1.0) - 1.000000001).abs() <= f64::EPSILON);
+	assert!((d.from_zscore(-1.0) - 0.999999999).abs() <= f64::EPSILON);
+}
+
+#[test]
+fn test_log_normal_extreme_cv() {
+	assert_eq!(LogNormal::from_mean_cv(1.0, f32::MIN_POSITIVE).norm.std_dev, f32::MIN_POSITIVE);
+	assert_eq!(LogNormal::from_mean_cv(1.0, f64::MIN_POSITIVE).norm.std_dev, f64::MIN_POSITIVE);
+	assert_eq!(LogNormal::from_mean_cv(f32::MAX, f32::MAX).from_zscore(0.0), 1.0);
+	assert_eq!(LogNormal::from_mean_cv(f64::MAX, f64::MAX).from_zscore(0.0), 1.0);
+}
+
+#[test]
 fn test_log_normal_invalid_sd() {
 	assert!(LogNormal::try_new(1.0, -1.0).is_ok());
 	assert!(LogNormal::try_from_mean_cv(-1.0, 1.0).is_err());

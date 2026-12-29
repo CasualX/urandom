@@ -399,12 +399,18 @@ macro_rules! impl_log_normal {
 				// Var(X) = exp(2μ + σ²)(exp(σ²) - 1) = E(X)² × (exp(σ²) - 1)
 				// but Var(X) = (CV × E(X))² so CV² = exp(σ²) - 1
 				// thus σ² = log(CV² + 1)
-				// and exp(μ) = E(X) / exp(σ² / 2) = E(X) / sqrt(CV² + 1)
-				let a = cv.hypot(1.0);
-				let mu = mean.ln() - a.ln();
-				let sigma = (2.0 * a.ln()).sqrt();
-				let norm = Normal::try_new(mu, sigma)?;
-				Ok(LogNormal { norm })
+				// and μ = log(E(X)) - σ² / 2
+				let sigma2 = if cv >= 1.0 / <$ty>::EPSILON {
+					// The +1 is negligible here, and squaring CV could overflow.
+					2.0 * cv.ln()
+				}
+				else {
+					(cv * cv).ln_1p()
+				};
+				let mu = mean.ln() - 0.5 * sigma2;
+				// If CV² underflows, σ equals CV to working precision.
+				let sigma = if sigma2 < <$ty>::MIN_POSITIVE { cv.abs() } else { sigma2.sqrt() };
+				Self::try_new(mu, sigma)
 			}
 
 			#[inline]
