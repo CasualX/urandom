@@ -267,8 +267,7 @@ impl<R: Rng + ?Sized> Random<R> {
 	#[track_caller]
 	#[inline]
 	pub fn chance_ratio<T>(&mut self, numerator: T, denominator: T) -> bool where
-		T: Default + PartialOrd + distr::SampleUniform,
-		distr::UniformInt<T>: distr::UniformSampler<T>,
+		T: Default + PartialOrd + distr::SampleUniform<Sampler = distr::UniformInt<T>>,
 	{
 		let zero = T::default();
 		assert!(zero < denominator && zero <= numerator && numerator <= denominator);
