@@ -1,4 +1,4 @@
-# Migrating from 0.2.2 to 1.0
+# Migrating to urandom 1.0
 
 The 1.0 prereleases require Rust 1.95 or newer.
 
@@ -6,10 +6,34 @@ Update the dependency first:
 
 ```toml
 [dependencies]
-urandom = "1.0.0-alpha.3"
+urandom = "1.0.0-alpha.4"
 ```
 
-## Rename consumer methods
+## Upgrading from 1.0.0-alpha.3
+
+**ChaCha snapshots from alpha.3 are incompatible with alpha.4.** The first word
+of the serialized `state` array now identifies the round count. This lets Serde
+reject a snapshot from a different ChaCha variant even in formats such as JSON.
+If you need to replay an existing run, keep it on `=1.0.0-alpha.3`.
+
+### Generic code
+
+- Use `R: ForkRng` for `fork()`, `R: JumpRng` for `jump()`, and `R: JumpRng + Clone` for `split()`. The two traits are independent.
+  `SplittableRandom` implements only `ForkRng`. `SystemRng` implements neither trait.
+- For `chance_ratio`, use `T: Default + PartialOrd + SampleUniform<Sampler = UniformInt<T>>`.
+  Calls with primitive integers are unchanged.
+
+### Reproducible output
+
+- ChaCha now drains buffered bytes first. Consecutive `fill_bytes` calls produce the same bytes as one combined fill.
+  Output can differ from alpha.3 when a fill of at least 256 bytes starts with bytes still buffered.
+- `Xoshiro256Rng::from_seed([0; 4])` now uses `[1, 0, 0, 0]` to avoid an all-zero stream.
+- `Triangular` avoids intermediate overflow on large finite ranges, and `LogNormal::from_mean_cv`
+  preserves small coefficients of variation. Both changes can affect sampled values.
+
+## Migrating from 0.2.2
+
+### Rename consumer methods
 
 Most application code can be migrated with these replacements:
 
@@ -44,7 +68,7 @@ when generating arbitrary plain-data types from their native in-memory represent
 
 The low-level operations were removed from the `Random` struct.
 
-## Rename concrete generators
+### Rename concrete generators
 
 Concrete generator replacements are:
 
@@ -83,7 +107,7 @@ let chacha_native = ChaCha12Rng::from_seed([1, 2, 3, 4, 5, 6, 7, 8]);
 A 64-bit seed does not make ChaCha output cryptographically unpredictable.
 Use `ChaCha12Rng::new()` or `urandom::new()` when unpredictability matters.
 
-## Use the secure root constructor
+### Use the secure root constructor
 
 The root-level `csprng()` helper was renamed to `new()`. The old root-level `new()`, which
 constructed a non-cryptographic Xoshiro256 generator, was removed. Code which needs that
@@ -94,7 +118,7 @@ let mut secure = urandom::new();
 let mut fast = urandom::rng::Xoshiro256Rng::new();
 ```
 
-## Review changed behavior
+### Review changed behavior
 
 - `random::<f32>()` and `random::<f64>()` now return `[0, 1)`, not `[1, 2)`.
 - `choose_iter` and `choose_multiple` now perform unbiased integer-based reservoir sampling.
@@ -104,7 +128,7 @@ let mut fast = urandom::rng::Xoshiro256Rng::new();
 - Floating-point uniform sampling, `Float01`, normal and exponential sampling, and `LogNormal::from_mean_cv` were corrected.
 - `UniformError`, `ExpError`, and `NormalError` are now non-exhaustive; add a wildcard arm when matching them.
 
-## Custom RNGs, state, and features
+### Custom RNGs, state, and features
 
 `Rng` is now sealed, so downstream crates cannot implement it.
 

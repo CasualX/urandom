@@ -16,7 +16,7 @@ It is a fork of the semi-official [`rand`](https://crates.io/crates/rand) crate,
 
 Choosing a generator? Read the [RNG selection guide](docs/choose-rng.md).
 
-Migrating from urandom 0.2.2? Read the 1.0 [migration guide](docs/migration-guide.md).
+Upgrading from an older version? Read the [migration guide](docs/migration-guide.md).
 
 Usage
 -----
@@ -25,7 +25,7 @@ Add this to your `Cargo.toml`:
 
 ```toml
 [dependencies]
-urandom = "1.0.0-alpha.3"
+urandom = "1.0.0-alpha.4"
 ```
 
 Quick Start
