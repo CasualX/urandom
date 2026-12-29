@@ -71,38 +71,28 @@ impl<T: BlockRng> Rng for BlockRngImpl<T> {
 
 	#[inline(never)]
 	fn fill_bytes(&mut self, mut buf: &mut [MaybeUninit<u8>]) {
-		// Full blocks bypass cached bytes to avoid splicing large fills
-		// This may reorder output across Rng methods, which do not share a stream-order contract
-		// Keep the cache for the final partial block or a later read
-		// Use a temporary block buffer due to potential alignment issues
-		let mut tmp = T::Output::default();
-		while buf.len() >= mem::size_of_val(&tmp) {
-			self.state.generate(&mut tmp);
-			let src = pod::bytes(&tmp);
-			unsafe { ptr::copy_nonoverlapping(src.as_ptr(), buf.as_mut_ptr() as *mut u8, src.len()); }
-			buf = &mut buf[mem::size_of_val(&tmp)..];
+		// Drain the cache before generating more output so consecutive fills stay in stream order.
+		let block_size = mem::size_of_val(&self.random);
+		let start = self.index as usize;
+		if start < block_size {
+			let len = buf.len().min(block_size - start);
+			buf[..len].write_copy_of_slice(&pod::bytes(&self.random)[start..start + len]);
+			self.index += len as u32;
+			buf = &mut buf[len..];
 		}
-		// Fill the remaining bytes from the cached block
-		if buf.len() > 0 {
-			loop {
-				let random = pod::bytes(&self.random);
-				let start = usize::min(self.index as usize, random.len());
-				let src = &random[start..];
-				let len = usize::min(src.len(), buf.len());
-				unsafe { ptr::copy_nonoverlapping(src.as_ptr(), buf.as_mut_ptr() as *mut u8, len); }
-				buf = &mut buf[len..];
-				if buf.len() > 0 {
-					self.state.generate(&mut self.random);
-					self.index = 0;
-				}
-				else {
-					self.index += len as u32;
-					break;
-				}
-			}
+
+		while buf.len() >= block_size {
+			self.state.generate(&mut self.random);
+			buf[..block_size].write_copy_of_slice(pod::bytes(&self.random));
+			buf = &mut buf[block_size..];
+		}
+
+		if !buf.is_empty() {
+			self.state.generate(&mut self.random);
+			buf.write_copy_of_slice(&pod::bytes(&self.random)[..buf.len()]);
+			self.index = buf.len() as u32;
 		}
 	}
-
 }
 
 #[cfg(feature = "serde")]

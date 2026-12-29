@@ -234,10 +234,10 @@ fn stable_digest(bytes: &[u8]) -> u64 {
 fn fill_block_boundary_vectors() {
 	let expected = [
 		(255, 0x6c41_6acb_0be4_591b, 0xc90c_bac1_9958_3d34),
-		(256, 0x7fe9_0e7c_2491_dbc3, 0x3689_639d_33fe_74a6),
-		(257, 0xeadf_01f2_23d7_cc9f, 0xcf36_8963_9d33_fe74),
-		(512, 0x57d6_0f31_ca02_d12a, 0x3689_639d_33fe_74a6),
-		(513, 0x438d_5d9a_42ca_10e4, 0xcf36_8963_9d33_fe74),
+		(256, 0xd781_a605_3503_8add, 0x27c9_0cba_c199_583d),
+		(257, 0x34d7_fad9_1504_faa0, 0x5127_c90c_bac1_9958),
+		(512, 0x8006_91fc_bef0_30a1, 0x092d_05fb_f7f0_0639),
+		(513, 0x7b5a_a878_7222_9248, 0x1509_2d05_fbf7_f006),
 	];
 
 	let mut master = ChaCha12Rng::from_seed_u64(42);

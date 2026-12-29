@@ -3,7 +3,7 @@
 use urandom::rng::{ChaCha8Rng, ChaCha12Rng, ChaCha20Rng};
 use urandom::Rng;
 
-const EXPECTED_FINGERPRINT: u32 = 0x07f6_7cac;
+const EXPECTED_FINGERPRINT: u32 = 0x2e08_f661;
 
 #[panic_handler]
 fn panic(_info: &core::panic::PanicInfo) -> ! {
