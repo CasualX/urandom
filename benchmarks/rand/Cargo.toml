@@ -8,4 +8,4 @@ publish = false
 
 [dev-dependencies]
 urandom = { path = "../.." }
-rand = "0.10.2"
+rand = "0.10.5"

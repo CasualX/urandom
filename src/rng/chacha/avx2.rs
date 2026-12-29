@@ -60,16 +60,18 @@ pub fn block<const N: usize>(state: &mut super::ChaChaState<N>, ws: &mut [[u32; 
 		let (sa1, sb1, sc1, sd1) = (a1, b1, c1, d1);
 		let (sa2, sb2, sc2, sd2) = (a2, b2, c2, d2);
 
+		// Row B is computed last. Leave it in place so the other three rows
+		// can shuffle while the quarter round finishes.
 		for _ in 0..N / 2 {
 			quarter_round!(a1, b1, c1, d1);
-			rotate_matrix!(a1, b1, c1, d1);
+			rotate_matrix!(b1, c1, d1, a1);
 			quarter_round!(a1, b1, c1, d1);
-			rotate_matrix!(a1, d1, c1, b1);
+			rotate_matrix!(b1, a1, d1, c1);
 
 			quarter_round!(a2, b2, c2, d2);
-			rotate_matrix!(a2, b2, c2, d2);
+			rotate_matrix!(b2, c2, d2, a2);
 			quarter_round!(a2, b2, c2, d2);
-			rotate_matrix!(a2, d2, c2, b2);
+			rotate_matrix!(b2, a2, d2, c2);
 		}
 
 		a1 = _mm256_add_epi32(a1, sa1);

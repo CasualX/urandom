@@ -7,35 +7,37 @@ use rand::prelude::*;
 use test::{black_box, Bencher};
 
 const RAND_BENCH_N: u64 = 1000;
-const BYTES_LEN: usize = 1024;
 
-#[bench]
-fn fill_bytes_rand(b: &mut Bencher) {
-	let mut rng: StdRng = rand::make_rng();
-	let mut buf = [0u8; BYTES_LEN];
+macro_rules! bench_fill {
+	($name:ident, $generator:expr, $len:expr, $draw_u32:expr) => {
+		#[bench]
+		fn $name(b: &mut Bencher) {
+			let mut rng = $generator;
+			let mut buf = [0u8; $len];
+			let bytes = buf.len() + if $draw_u32 { size_of::<u32>() } else { 0 };
 
-	b.bytes = BYTES_LEN as u64 * RAND_BENCH_N;
-	b.iter(|| {
-		for _ in 0..RAND_BENCH_N {
-			rng.fill_bytes(&mut buf);
-			black_box(&buf);
+			b.bytes = bytes as u64 * RAND_BENCH_N;
+			b.iter(|| {
+				for _ in 0..RAND_BENCH_N {
+					if $draw_u32 {
+						black_box(rng.random::<u32>());
+					}
+					rng.fill_bytes(&mut buf);
+					black_box(&buf);
+				}
+			});
 		}
-	});
+	};
 }
 
-#[bench]
-fn fill_bytes_urandom(b: &mut Bencher) {
-	let mut rand = urandom::new();
-	let mut buf = [0u8; BYTES_LEN];
+bench_fill!(fill_bytes_rand, rand::make_rng::<StdRng>(), 1024, false);
+bench_fill!(fill_bytes_urandom, urandom::new(), 1024, false);
+bench_fill!(fill_32_rand, rand::make_rng::<StdRng>(), 32, false);
+bench_fill!(fill_32_urandom, urandom::new(), 32, false);
 
-	b.bytes = BYTES_LEN as u64 * RAND_BENCH_N;
-	b.iter(|| {
-		for _ in 0..RAND_BENCH_N {
-			rand.fill_bytes(&mut buf);
-			black_box(&buf);
-		}
-	});
-}
+// Move the starting offset by one word per fill to exercise partially consumed blocks.
+bench_fill!(u32_then_fill_256_rand, rand::make_rng::<StdRng>(), 256, true);
+bench_fill!(u32_then_fill_256_urandom, urandom::new(), 256, true);
 
 #[bench]
 fn u32_rand(b: &mut Bencher) {

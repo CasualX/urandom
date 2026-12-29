@@ -13,7 +13,7 @@ It is my opinionated alternative: a smaller API and a fixed set of generators.
 I did keep the parts of rand I liked. Its distribution model was already well designed,
 so urandom retains that approach rather than inventing a new abstraction.
 
-The examples and details below compare `urandom` 1.0 with `rand` 0.10.2.
+The examples and details below compare `urandom` 1.0 with `rand` 0.10.5.
 urandom requires Rust 1.95 or newer, while rand requires Rust 1.85 or newer.
 
 ## One place to look
@@ -137,21 +137,20 @@ SmallRng is not stable across 32-bit and 64-bit targets:
 With the `serde` feature, urandom can save and restore the state of its supported deterministic generators.
 That representation is covered by the same compatibility policy; see the [Serde data model].
 
-## Performance improvements
+## Performance
 
-Urandom is faster in several common operations from the repository's [benchmarks].
-On my system, compared with rand 0.10.2:
+The [benchmarks] compare urandom with rand 0.10.5 on a Ryzen 7 7800X3D.
+These figures use the median timings from five runs. The differences depend
+on the CPU, compiler, target features and workload.
 
-- Xoshiro `f64` throughput was about 14% higher and `u32` throughput about 9% higher.
-  `u64` generation and bulk byte filling were effectively tied.
-- Repeated one-off integer range sampling was about 19% faster. Reusable
-  uniform sampling was effectively tied in this run. Urandom uses one unbiased
-  multiply-and-reject implementation for both paths.
-- ChaCha12 `f64` and `u64` throughput were effectively tied. Rand was about 5%
-  faster for `u32` and about 8% faster for bulk byte filling.
-
-These are real wins, not a claim that urandom is better in every benchmark.
-CPU, compiler, target features, and workload all matter.
+- ChaCha12 produced about 5% more `u32` values and 10% more `u64` and `f64`
+  values per second. Throughput was 3% lower for 32-byte fills and within
+  1% of rand's for both 1 KiB fills and alternating `u32` draws with 256-byte fills.
+- Xoshiro256 produced about 5% more `f64` values per second. Throughput for
+  `u32`, `u64` and 1 KiB fills was within 2% of rand's.
+- Urandom sampled 17% more integers per second with one-off ranges and 3%
+  more with a reusable uniform sampler. Both paths use the same unbiased
+  multiply-and-reject algorithm in urandom.
 
 Urandom is optimized for 64-bit systems with fast full-width multiplication.
 It uses the same generators on 32-bit systems for full compatibility, so those targets pay a performance cost.
@@ -163,7 +162,7 @@ and a crate focused on the consumer experience, give urandom a try.
 Those are the choices I want in my own projects and the reason I continue to build it.
 I hope it makes randomness a small, well-shaped part of your program.
 
-[`rand`]: https://docs.rs/rand/0.10.2/rand/
+[`rand`]: https://docs.rs/rand/0.10.5/rand/
 [`rand_distr`]: https://docs.rs/rand_distr/latest/rand_distr/
 [`getrandom`]: https://crates.io/crates/getrandom
 [benchmarks]: benchmarks-rand.md

@@ -1,79 +1,90 @@
-Performance comparison to the `rand` crate
-==========================================
+Performance comparison with `rand`
+==================================
 
-These benchmarks compare the current urandom 1.0 implementation with rand
-0.10.2. The results below were collected on my machine using rustc 1.98.0-nightly
-(2026-06-01, LLVM 22.1.6). The benchmark process was pinned to one core.
+These runs compare urandom (commit `173b3d0` plus the
+[AVX2 row shuffle](../src/rng/chacha/avx2.rs)) with [rand 0.10.5](https://docs.rs/rand/0.10.5/rand/).
+Both crates use their default features. The benchmark ran on an AMD Ryzen 7 7800X3D
+with rustc 1.103.0-nightly (2026-12-27, LLVM 23.1.8) on Linux x86-64.
+The [benchmark configuration](../benchmarks/rand/.cargo/config.toml) sets
+`-C target-cpu=native`. Each run used the same logical CPU.
 
-The exact timings are machine- and compiler-dependent. The conclusions from
-the generated assembly are more important than small differences in the numbers.
+Each timing is the median of five runs in **nanoseconds per 1,000 operations**.
+Lower times are better. The last column compares throughput using
+`(rand time / urandom time − 1) × 100%`. Positive values favor urandom.
+Both generators are initialized outside the timed loop. Timing differences of
+a few percent can vary with system load, compiler version and CPU features.
 
-Comparison of rand's `SmallRng` vs urandom's `Xoshiro256Rng`
-------------------------------------------------------------
+To repeat all three suites on Linux, choose an available logical CPU and run
+the following from the repository root. Running Cargo inside the benchmark
+directory picks up its compiler flags.
 
-Both crates use xoshiro256++ for `u64` generation on 64-bit targets.
-
-```
-running 8 tests
-test f64_rand           ... bench:       1,032.61 ns/iter (+/- 4.73) = 7751 MB/s
-test f64_urandom        ... bench:         787.69 ns/iter (+/- 64.72) = 10165 MB/s
-test fill_bytes_rand    ... bench:      79,634.09 ns/iter (+/- 2,227.19) = 12858 MB/s
-test fill_bytes_urandom ... bench:      79,340.60 ns/iter (+/- 266.78) = 12906 MB/s
-test u32_rand           ... bench:         835.56 ns/iter (+/- 4.78) = 4790 MB/s
-test u32_urandom        ... bench:         787.75 ns/iter (+/- 9.33) = 5082 MB/s
-test u64_rand           ... bench:         814.15 ns/iter (+/- 3.49) = 9828 MB/s
-test u64_urandom        ... bench:         814.27 ns/iter (+/- 19.64) = 9828 MB/s
-```
-
-The optimized `u64` hot loops contain the same state transition and have the
-same performance. Small apparent wins in either direction disappear across
-repeated pinned runs.
-
-Urandom's `u32` and `f64` paths use xoshiro256+ because those values do not
-need all 64 output bits. Rand generates a full xoshiro256++ `u64` first.
-This contributes to urandom's advantage in those two benchmarks.
-
-Comparison of rand's `StdRng` vs urandom's `ChaCha12Rng`
---------------------------------------------------------
-
-Both crates use ChaCha12 and buffer four 64-byte blocks per refill.
-
-Urandom selects its ChaCha backend with `target_feature` configuration at compile time.
-Rand's `chacha20` dependency performs runtime CPU detection and selects its AVX2
-implementation on this machine. Benchmarked with `RUSTFLAGS="-C target-cpu=native"`.
-
-```
-running 8 tests
-test f64_rand           ... bench:       2,198.65 ns/iter (+/- 11.24) = 3639 MB/s
-test f64_urandom        ... bench:       2,010.85 ns/iter (+/- 12.66) = 3980 MB/s
-test fill_bytes_rand    ... bench:     203,604.55 ns/iter (+/- 29,142.81) = 5029 MB/s
-test fill_bytes_urandom ... bench:     211,407.42 ns/iter (+/- 10,072.18) = 4843 MB/s
-test u32_rand           ... bench:         984.90 ns/iter (+/- 7.48) = 4065 MB/s
-test u32_urandom        ... bench:       1,031.20 ns/iter (+/- 8.86) = 3879 MB/s
-test u64_rand           ... bench:       1,681.83 ns/iter (+/- 14.05) = 4759 MB/s
-test u64_urandom        ... bench:       1,671.55 ns/iter (+/- 10.74) = 4787 MB/s
+```sh
+cd benchmarks/rand
+for run in 1 2 3 4 5; do
+    taskset -c 7 cargo +nightly bench -- --test-threads=1
+done
 ```
 
-Comparison of rand's `UniformInt` vs urandom's `UniformInt`
------------------------------------------------------------
+ChaCha12
+--------
 
-```
-running 4 tests
-test uniform_range_rand     ... bench:       1,079.31 ns/iter (+/- 8.46)
-test uniform_range_urandom  ... bench:         941.54 ns/iter (+/- 48.85)
-test uniform_sample_rand    ... bench:       1,097.90 ns/iter (+/- 35.66)
-test uniform_sample_urandom ... bench:         950.26 ns/iter (+/- 41.07)
-```
+The [ChaCha benchmarks](../benchmarks/rand/benches/chacha_rng.rs) compare
+`rand::rngs::StdRng` with `urandom::new()`, which returns a wrapped `ChaCha12Rng`.
+Both use ChaCha12 with AVX2 on this machine and generate four 64-byte blocks
+per refill. Urandom leaves row B in place between quarter rounds and keeps
+`BlockRngImpl::fill_bytes` out of line. Rand uses `chacha20` 0.10.2 and
+`rand_core` 0.10.1.
 
-The two rand rows take different paths. A constructed `Uniform` uses unbiased
-Lemire sampling; its `UniformInt` computes and stores the rejection threshold
-during construction. `random_range` instead dispatches through
-`UniformSampler::sample_single`. With rand's default features, that method uses
-Canon's method, which rand documents as slightly biased; enabling rand's
-optional `unbiased` feature selects a looping variant instead.
+| Operation | rand | urandom | urandom throughput vs rand |
+|---|---:|---:|---:|
+| `u32` | 1,060.66 | 1,014.21 | +4.6% |
+| `u64` | 1,742.41 | 1,590.49 | +9.6% |
+| `f64` | 1,992.23 | 1,818.16 | +9.6% |
+| Fill 32 bytes | 6,760.35 | 6,956.10 | -2.8% |
+| Fill 1 KiB | 197,690.54 | 198,355.40 | -0.3% |
+| `u32` then fill 256 bytes | 48,792.03 | 48,724.06 | +0.1% |
 
-Urandom has no separate single-sample hook. Its `UniformInt` implements one
-unbiased multiply-and-reject path for both uses and computes the exact threshold
-lazily, usually returning before the expensive modulo is needed. This explains
-its advantage in these default-feature benchmarks while avoiding the bias of
-rand's one-off path.
+Urandom's scalar throughput was 4.6% to 9.6% higher. The 1 KiB and mixed
+workloads were within 1% of rand. Rand led on 32-byte fills in all five runs.
+System load increased during the last two runs, so small differences in
+the medians deserve caution.
+
+The 32-byte case draws repeatedly from the cache. The 1 KiB case consumes four
+whole refills per call. The mixed case draws one `u32` before each 256-byte fill,
+moving the starting offset by four bytes each time. This exercises the path
+that drains buffered bytes before generating more output.
+
+Xoshiro256
+----------
+
+The [small generator benchmarks](../benchmarks/rand/benches/small_rng.rs)
+compare `rand::rngs::SmallRng` with `urandom::rng::Xoshiro256Rng`.
+
+| Operation | rand | urandom | urandom throughput vs rand |
+|---|---:|---:|---:|
+| `u32` | 623.27 | 634.40 | -1.8% |
+| `u64` | 622.87 | 631.51 | -1.4% |
+| `f64` | 765.93 | 727.23 | +5.3% |
+| Fill 1 KiB | 82,658.26 | 82,119.67 | +0.7% |
+
+Both generators use xoshiro256++ for `u64` on this 64-bit target.
+Urandom uses xoshiro256+ for `u32` and `f64`, while rand uses xoshiro256++ for both.
+
+Uniform integers
+----------------
+
+The [integer benchmarks](../benchmarks/rand/benches/uniform_int.rs) draw
+`u32` values from `500..20000` using the same generators as the Xoshiro256
+benchmarks. The one-off case passes the range on each call. The reusable case
+constructs one sampler per batch of 1,000 draws.
+
+| Operation | rand | urandom | urandom throughput vs rand |
+|---|---:|---:|---:|
+| One-off range | 1,131.84 | 964.04 | +17.4% |
+| Reusable sampler | 1,012.63 | 980.84 | +3.2% |
+
+Rand uses Lemire's unbiased method for the reusable sampler. With default
+features, its one-off path uses Canon's method, which can introduce a small
+bias. Enabling rand's optional `unbiased` feature changes that path.
+Urandom uses the same unbiased multiply-and-reject algorithm in both cases
+and computes the rejection threshold only when needed.
