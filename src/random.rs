@@ -168,7 +168,16 @@ impl<R: Rng + ?Sized> Random<R> {
 		}
 	}
 
-	/// Returns a sample from the [`Uniform`](distr::Uniform) distribution within the given interval.
+	/// Returns a sample from the [`Uniform`](distr::Uniform) distribution for the given interval.
+	///
+	/// For `f32` and `f64`, rounding can produce either endpoint even for an exclusive range.
+	/// See [`UniformFloat`](distr::UniformFloat) for details.
+	///
+	/// # Panics
+	///
+	/// Panics if the interval cannot be converted to a [`Uniform`](distr::Uniform) sampler.
+	/// For floating-point ranges this currently includes any non-finite bound or
+	/// non-finite difference `high - low`.
 	///
 	/// # Examples
 	///

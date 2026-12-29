@@ -89,6 +89,7 @@ pub trait UniformSampler<T>: Distribution<T> + Sized {
 /// since with some Rngs the low bits are of lower quality than the high bits.
 ///
 /// The concrete sampler selected by [`SampleUniform::Sampler`] defines the exact interval semantics and validation rules for each type.
+/// For `f32` and `f64`, see [`UniformFloat`] for endpoint rounding and validation of non-finite bounds.
 ///
 /// For one-off samples see also: [`Random::uniform`] for convenient samples directly from the `Rng`.
 /// For more than one sample it is recommended to reuse the `Uniform` instance.

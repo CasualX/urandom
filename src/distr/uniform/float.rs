@@ -1,18 +1,21 @@
 use super::*;
 
-/// The [Uniform distribution](https://en.wikipedia.org/wiki/Continuous_uniform_distribution) over floating point types.
+/// The [uniform distribution](https://en.wikipedia.org/wiki/Continuous_uniform_distribution) over floating-point types.
 ///
-/// # Implementation notes
+/// Inclusive and exclusive ranges use the same scale-and-add calculation.
+/// Equal and reversed bounds are accepted. Rounding can produce either endpoint,
+/// even for an exclusive range. If strict bounds matter, check the result after
+/// any further arithmetic.
 ///
-/// Floating-point samplers do not distinguish between exclusive and inclusive bounds:
-/// both constructors use the same scale-and-add calculation with the supplied bounds.
-/// Equal and reversed bounds are accepted.
+/// # Validation
 ///
-/// Floating-point rounding may merge outputs or produce either supplied bound.
-/// Extreme values and unchecked non-finite inputs may produce non-finite results.
+/// Both bounds and their difference `high - low` should be finite. Even finite
+/// bounds can overflow on subtraction, as in `-f64::MAX..f64::MAX`.
 ///
-/// The fallible constructors require finite bounds and a finite difference between them or else return [`UniformError::NonFinite`].
-/// The infallible constructors skip these checks.
+/// If either bound or the difference is non-finite, [`Uniform::try_new`] and
+/// [`Uniform::try_new_inclusive`] return [`UniformError::NonFinite`].
+/// [`Uniform::new`] and [`Uniform::new_inclusive`] may panic or produce a sampler
+/// that returns non-finite values.
 #[derive(Copy, Clone, Debug)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct UniformFloat<T> {
