@@ -255,6 +255,30 @@ fn fill_block_boundary_vectors() {
 }
 
 #[test]
+fn word_draws_follow_the_byte_stream() {
+	fn check<const N: usize>() where ChaChaRng<N>: SecureRng {
+		const LEN: usize = 2 * mem::size_of::<ChaChaOutput>();
+		let mut rand = ChaChaRng::<N>::from_seed_u64(42);
+		let bytes = rand.clone().random_bytes::<{ LEN + 16 }>();
+		for offset in 0..=LEN {
+			let mut a = rand.clone();
+			assert_eq!(a.next_u32().to_le_bytes(), bytes[offset..offset + 4], "ChaCha{N} at {offset}");
+			assert_eq!(a.random_bytes::<8>(), bytes[offset + 4..offset + 12]);
+
+			let mut b = rand.clone();
+			assert_eq!(b.next_u64().to_le_bytes(), bytes[offset..offset + 8], "ChaCha{N} at {offset}");
+			assert_eq!(b.random_bytes::<8>(), bytes[offset + 8..offset + 16]);
+
+			rand.fill_bytes(&mut [0]);
+		}
+	}
+
+	check::<8>();
+	check::<12>();
+	check::<20>();
+}
+
+#[test]
 fn consecutive_fills_preserve_stream_order() {
 	fn check<const N: usize>() where ChaChaRng<N>: SecureRng {
 		// Two full caches and a trailing byte, split at every possible offset.

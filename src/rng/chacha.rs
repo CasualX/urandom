@@ -40,6 +40,12 @@ impl SecureRng for ChaChaRng<20> {}
 /// [`rand` crate's standard RNG]: https://docs.rs/rand/latest/rand/rngs/struct.StdRng.html
 /// [Linux kernel CRNG]: https://github.com/torvalds/linux/blob/master/drivers/char/random.c
 ///
+/// # Byte order
+///
+/// [`Rng::next_u32`] and [`Rng::next_u64`] read the next 4 or 8 bytes of the same
+/// stream as [`Rng::fill_bytes`] in little-endian order. Mixing these calls never
+/// skips bytes, even after a fill of odd length.
+///
 /// # Serialization security
 ///
 /// With the `serde` feature, the serialized generator state contains the secret seed and buffered keystream.

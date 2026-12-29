@@ -31,6 +31,23 @@ impl<T: BlockRng> BlockRngImpl<T> {
 		self.state.jump();
 		self.index = !0;
 	}
+
+	#[inline]
+	fn next_word<const N: usize>(&mut self) -> [u8; N] {
+		let size = mem::size_of::<T::Output>();
+		let index = self.index as usize;
+		if index <= size - N {
+			self.index = (index + N) as u32;
+			return pod::bytes(&self.random)[index..index + N].try_into().unwrap();
+		}
+		// Only a word straddling two buffers needs to splice bytes together.
+		if index < size {
+			return util::random_bytes(self);
+		}
+		self.state.generate(&mut self.random);
+		self.index = N as u32;
+		pod::bytes(&self.random)[..N].try_into().unwrap()
+	}
 }
 
 impl<T: BlockRng> Sealed for BlockRngImpl<T> {}
@@ -38,35 +55,12 @@ impl<T: BlockRng> Sealed for BlockRngImpl<T> {}
 impl<T: BlockRng> Rng for BlockRngImpl<T> {
 	#[inline]
 	fn next_u32(&mut self) -> u32 {
-		// Generate a new block if there are no more random words
-		let mut index = self.index as usize;
-		if index > mem::size_of_val(&self.random) - 4 {
-			self.state.generate(&mut self.random);
-			index = 0;
-		}
-		// Fetch from the random block
-		let random = pod::bytes(&self.random);
-		let value = u32::from_le_bytes([random[index + 0], random[index + 1], random[index + 2], random[index + 3]]);
-		self.index = (index + 4) as u32;
-		value
+		u32::from_le_bytes(self.next_word())
 	}
 
 	#[inline]
 	fn next_u64(&mut self) -> u64 {
-		// Generate a new block if there are less than two random words
-		let mut index = self.index as usize;
-		if index > mem::size_of_val(&self.random) - 8 {
-			self.state.generate(&mut self.random);
-			index = 0;
-		}
-		// Fetch from the random block
-		let random = pod::bytes(&self.random);
-		let value = u64::from_le_bytes([
-			random[index + 0], random[index + 1], random[index + 2], random[index + 3],
-			random[index + 4], random[index + 5], random[index + 6], random[index + 7],
-		]);
-		self.index = (index + 8) as u32;
-		value
+		u64::from_le_bytes(self.next_word())
 	}
 
 	#[inline(never)]

@@ -23,8 +23,8 @@
 //! given the same explicit seed or state and the same sequence of [`Rng`], [`JumpRng`], and [`ForkRng`] calls and arguments.
 //! The generator algorithm, seed expansion, and behavior of those calls will not be changed, including for performance improvements.
 //!
-//! The exact call sequence is part of the input to this guarantee. For example, one [`Rng::next_u64`] call
-//! is not interchangeable with two [`Rng::next_u32`] calls, even if both request 64 bits in total.
+//! The exact call sequence is part of the input to this guarantee. For example, replacing one [`Rng::next_u64`]
+//! call with two [`Rng::next_u32`] calls can change the stream, even if both request 64 bits in total.
 //!
 //! With the `serde` feature, the guarantee also covers serialized generator state. State written by one release
 //! remains readable by SemVer-compatible releases, and restoring it continues the same stream at the saved position.
