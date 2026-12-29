@@ -31,9 +31,8 @@ the distribution from its public constructor arguments.
 
 ## Generator state
 
-Serde support is implemented for deterministic generators whose state can be resumed:
+Serde can save and restore the state of the publicly documented deterministic generators:
 `Xoshiro256Rng`, `SplittableRandom`, `ChaCha8Rng`, `ChaCha12Rng`, and `ChaCha20Rng`.
-The others do not serialize.
 
 ### ChaCha
 
@@ -50,9 +49,10 @@ with the same care as the original seed.
 ## Compatibility policy
 
 Urandom's [reproducibility policy](../readme.md#reproducibility-policy) covers
-serialized deterministic generator state. State written by one release remains
-readable by SemVer-compatible releases and resumes the same stream at the saved
-position, provided the Serde backend itself round-trips the data model.
+the serialized state of the [generators listed above](#generator-state).
+State written by one release remains readable by SemVer-compatible releases
+and resumes the same stream at the saved position, provided the Serde backend
+itself round-trips the data model.
 
 Snapshots do not include a schema version; compatibility follows the policy above.
 

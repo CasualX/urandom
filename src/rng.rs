@@ -16,9 +16,11 @@
 //! Reproducibility guarantee
 //! -------------------------
 //!
-//! The random stream of each deterministic generator in this module is part of its stable API.
-//! Across SemVer-compatible releases, a concrete generator initialized from the same explicit seed or state
-//! produces identical output on supported targets when given the same sequence of [`Rng`], [`JumpRng`], and [`ForkRng`] calls and arguments.
+//! Only generators publicly documented in this module are part of the stable API.
+//! For deterministic generators, this includes the random stream.
+//!
+//! Across SemVer-compatible releases, each such generator produces identical output on supported targets
+//! given the same explicit seed or state and the same sequence of [`Rng`], [`JumpRng`], and [`ForkRng`] calls and arguments.
 //! The generator algorithm, seed expansion, and behavior of those calls will not be changed, including for performance improvements.
 //!
 //! The exact call sequence is part of the input to this guarantee. For example, one [`Rng::next_u64`] call
@@ -93,7 +95,7 @@ use sealed::Sealed;
 ///
 /// This trait is sealed and cannot be implemented outside this crate.
 ///
-/// Deterministic implementations provided by this module follow the module-level
+/// Publicly documented deterministic generators follow the module-level
 /// [reproducibility guarantee](crate::rng#reproducibility-guarantee).
 pub trait Rng: Sealed {
 	/// Returns the next `u32` in the sequence.

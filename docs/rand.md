@@ -119,7 +119,7 @@ more sensible than pretending the smaller scope is an advantage.
 ## Stronger reproducibility
 
 My primary use case is a seeded generator for deterministic video game replays.
-Urandom treats the output of its concrete deterministic generators as stable
+Urandom treats the output of its publicly documented deterministic generators as stable
 across SemVer-compatible releases, provided the seed or state and the exact
 sequence of low-level calls are the same.
 

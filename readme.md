@@ -70,10 +70,10 @@ assert_eq!(a.random::<u64>(), b.random::<u64>());
 
 This crate provides two levels of reproducibility:
 
-* Concrete deterministic generators in the `rng` module and the root-level `new()` and `seeded()`
+* Deterministic generators publicly documented in the `rng` module and the root-level `new()` and `seeded()`
   constructors have a strong guarantee across SemVer-compatible releases. The root-level constructors preserve
   their generator choice and initialization behavior. Given the same explicit seed or state and the same sequence of `Rng`,
-  `JumpRng`, and `ForkRng` calls and arguments, deterministic generators produce the same output on supported targets.
+  `JumpRng`, and `ForkRng` calls and arguments, these generators produce the same output on supported targets.
   Their algorithms, seed expansion, and method behavior are not changed, including for performance improvements.
   With the `serde` feature, saved generator state remains readable and resumes the same stream at the saved position.
 

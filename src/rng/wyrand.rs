@@ -57,8 +57,6 @@ impl WyrandRng {
 
 	/// Creates a reproducible instance from a 64-bit seed.
 	///
-	/// The resulting stream is covered by the [reproducibility guarantee](crate::rng#reproducibility-guarantee).
-	///
 	/// # Examples
 	///
 	/// ```

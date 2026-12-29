@@ -33,8 +33,8 @@
 //!
 //! This crate has two levels of reproducibility:
 //!
-#![cfg_attr(feature = "getrandom", doc = "* Deterministic generator types in [`rng`] and the [`new`] and [`seeded`] constructors have a strong guarantee across SemVer-compatible releases.")]
-#![cfg_attr(not(feature = "getrandom"), doc = "* Deterministic generator types in [`rng`] and the [`seeded`] constructor have a strong guarantee across SemVer-compatible releases.")]
+#![cfg_attr(feature = "getrandom", doc = "* Deterministic generators publicly documented in [`rng`] and the [`new`] and [`seeded`] constructors have a strong guarantee across SemVer-compatible releases.")]
+#![cfg_attr(not(feature = "getrandom"), doc = "* Deterministic generators publicly documented in [`rng`] and the [`seeded`] constructor have a strong guarantee across SemVer-compatible releases.")]
 //!   Their generator algorithms, constructor choices and initialization, explicit seeding, and serialized state are stable.
 //!
 //! * Distributions in the [`distr`] module and sampling algorithms in [`Random`] are stable between patch releases of the same minor version, on a best-effort basis.
