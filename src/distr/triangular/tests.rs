@@ -14,8 +14,23 @@ fn samples_expected_medians() {
 		assert_eq!(rand.random::<f64>(), 0.5);
 
 		let mut rand = crate::rng::MockRng::repeat(0x8000_0000_0000_0000);
-		assert_eq!(rand.sample(&Triangular::new(min, max, mode)), median);
+		let sample = rand.sample(&Triangular::new(min, max, mode));
+		assert!((sample - median).abs() <= f64::EPSILON * (max - min));
 	}
+}
+
+#[test]
+fn large_ranges_do_not_overflow() {
+	// For a symmetric triangle, probabilities 1/8 and 7/8 give the quarter points.
+	let mut rand = crate::rng::MockRng::slice(&[0x2000_0000, 0xe000_0000]);
+	let d = Triangular::new(0.0f32, 1e20, 5e19);
+	assert_eq!(rand.sample(&d), 0.25 * d.max());
+	assert_eq!(rand.sample(&d), 0.75 * d.max());
+
+	let mut rand = crate::rng::MockRng::slice(&[0x2000_0000_0000_0000, 0xe000_0000_0000_0000]);
+	let d = Triangular::new(0.0f64, 1e200, 5e199);
+	assert_eq!(rand.sample(&d), 0.25 * d.max());
+	assert_eq!(rand.sample(&d), 0.75 * d.max());
 }
 
 #[test]

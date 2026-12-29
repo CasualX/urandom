@@ -125,15 +125,18 @@ macro_rules! impl_triangular {
 			#[inline]
 			fn sample<R: Rng + ?Sized>(&self, rand: &mut Random<R>) -> $f {
 				let f: $f = StandardUniform.sample(rand);
-				let diff_mode_min = self.mode - self.min;
 				let range = self.max - self.min;
-				let f_range = f * range;
+				if range == 0.0 {
+					return self.min;
+				}
 
-				if f_range < diff_mode_min {
-					self.min + (f_range * diff_mode_min).sqrt()
+				// Sample on the unit interval to avoid squaring the scale of the range.
+				let mode = (self.mode - self.min) / range;
+				if f < mode {
+					self.min + range * (f * mode).sqrt()
 				}
 				else {
-					self.max - ((range - f_range) * (self.max - self.mode)).sqrt()
+					self.max - range * ((1.0 - f) * (1.0 - mode)).sqrt()
 				}
 			}
 		}
