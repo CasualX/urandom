@@ -62,9 +62,9 @@ fn serde_state_reproducibility_vectors() {
 	const SPLITTABLE: &str = r#"{"state":11400714819323198527,"gamma":11400714819323198485}"#;
 	const WYRAND: &str = r#"{"state":3257665815644502223}"#;
 	const XOSHIRO: &str = r#"{"state":[14781993660996615170,15162131492471177412,4387123674275312071,9390829987253819269]}"#;
-	const CHACHA8: &str = r#"{"state":[8,42,0,42,0,42,0,42,0,1,0,0,0]}"#;
-	const CHACHA12: &str = r#"{"state":[12,42,0,42,0,42,0,42,0,1,0,0,0]}"#;
-	const CHACHA20: &str = r#"{"state":[20,42,0,42,0,42,0,42,0,1,0,0,0]}"#;
+	const CHACHA8: &str = r#"{"rounds":8,"state":[42,0,42,0,42,0,42,0,1,0,0,0],"index":0}"#;
+	const CHACHA12: &str = r#"{"rounds":12,"state":[42,0,42,0,42,0,42,0,1,0,0,0],"index":0}"#;
+	const CHACHA20: &str = r#"{"rounds":20,"state":[42,0,42,0,42,0,42,0,1,0,0,0],"index":0}"#;
 
 	let mut splittable = SplittableRandom::from_seed_u64(42);
 	let _ = splittable.next_u32();

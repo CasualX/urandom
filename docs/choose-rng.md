@@ -64,8 +64,13 @@ assert_eq!(a.random::<u64>(), b.random::<u64>());
 ```
 
 ChaCha generators also support `split` and `fork`. Use `split` when one coordinator
-creates a flat collection of streams. Use `fork` when both descendants may divide
-again; ChaCha derives two independently keyed descendants from generated seed
+creates a flat collection of streams. It returns the current stream at its
+exact byte position and moves the coordinator to the beginning of the next
+stream. Each new stream starts at block counter 1, regardless of how many
+bytes the coordinator consumed.
+
+Use `fork` when both descendants may divide again.
+ChaCha derives two independently keyed descendants from generated seed
 material. This is more expensive than SplittableRandom's specialized fork and is
 appropriate when the descendants must remain cryptographically secure.
 

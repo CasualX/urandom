@@ -46,9 +46,18 @@ impl SecureRng for ChaChaRng<20> {}
 /// stream as [`Rng::fill_bytes`] in little-endian order. Mixing these calls never
 /// skips bytes, even after a fill of odd length.
 ///
+/// # Streams
+///
+/// A freshly seeded generator starts on stream 0 with block counter 1.
+/// [`JumpRng::jump`] increments the 64-bit stream identifier with wraparound
+/// and resets the block counter to 1, keeping the same seed.
+/// [`Random::split`] returns the current stream at its exact byte position
+/// and advances the caller to the beginning of the next stream.
+///
 /// # Serialization security
 ///
-/// With the `serde` feature, the serialized generator state contains the secret seed and buffered keystream.
+/// With the `serde` feature, the serialized generator state contains the secret seed,
+/// stream identifier, and position of the next byte.
 ///
 /// ⚠️ Anyone who obtains it can reproduce the generator's stream ⚠️
 ///
@@ -151,7 +160,7 @@ impl<const N: usize> Rng for ChaChaRng<N> where Self: SecureRng {
 }
 
 impl<const N: usize> JumpRng for ChaChaRng<N> where Self: SecureRng {
-	/// Selects the next stream.
+	/// Starts the next stream at block counter 1 with the same seed.
 	#[inline]
 	fn jump(&mut self) {
 		self.inner.jump();
@@ -170,8 +179,8 @@ impl<const N: usize> ForkRng for ChaChaRng<N> where Self: SecureRng {
 
 #[inline]
 fn from_seed<const N: usize>(seed: [u32; 8]) -> ChaChaRng<N> where ChaChaRng<N>: SecureRng {
-	let state = ChaChaState::new(seed, 1, 0);
-	let inner = BlockRngImpl::new(state);
+	let state = ChaChaState::new(seed, INITIAL_COUNTER, 0);
+	let inner = BlockRngImpl::new(state, 0);
 	ChaChaRng { inner }
 }
 
@@ -218,6 +227,8 @@ cfg_select! {
 }
 
 const CN: usize = 4; // Concurrent ChaCha instances
+const INITIAL_COUNTER: u64 = 1;
+const BLOCK_BYTES: u32 = 64;
 const CONSTANT: [u32; 4] = [0x61707865, 0x3320646e, 0x79622d32, 0x6b206574];
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -294,8 +305,18 @@ impl<const N: usize> BlockRng for ChaChaState<N> {
 	}
 
 	#[inline]
+	fn position(&self, buffered: u32) -> (Self, u32) {
+		// The counter points past the buffer. Rewind to the block containing the next byte.
+		let blocks = buffered.div_ceil(BLOCK_BYTES);
+		let mut state = self.clone();
+		state.set_counter(self.get_counter().wrapping_sub(u64::from(blocks)));
+		(state, blocks * BLOCK_BYTES - buffered)
+	}
+
+	#[inline]
 	fn jump(&mut self) {
 		self.set_stream(self.get_stream().wrapping_add(1));
+		self.set_counter(INITIAL_COUNTER);
 	}
 }
 
@@ -324,9 +345,9 @@ fn test_from_seed() {
 		f32_bits: 0x3fbe_15cb,
 		f64_bits: 0x3ff9_8221_61ef_ea99,
 		bytes: [0xd2, 0xa4, 0x82, 0x60, 0x7b, 0xa5, 0xfa, 0xab, 0x56, 0x1f, 0x94, 0xb1, 0x41, 0x88, 0xd4, 0xed, 0x2c],
-		fork_left: 0x3145_a75e_8ba1_c6eb,
-		fork_right: 0xd5e4_0d30_82a9_fb9b,
-	}.check_jump(ChaCha8Rng::from_seed_u64(42), 0x89fb_79ac_b50b_7644);
+		fork_left: 0x8d20_9dc2_2b98_089b,
+		fork_right: 0x0622_20f8_cc80_86e9,
+	}.check_jump(ChaCha8Rng::from_seed_u64(42), 0x3d3e_4e46_bfc1_43b0);
 
 	ReproVector {
 		u32_value: 0x25a4_8b0d,
@@ -334,9 +355,9 @@ fn test_from_seed() {
 		f32_bits: 0x3fc0_a61e,
 		f64_bits: 0x3ffc_13f7_890d_7ea8,
 		bytes: [0x9b, 0x67, 0xdc, 0xbc, 0x72, 0x39, 0x96, 0xfc, 0xc3, 0x81, 0x7b, 0xac, 0xfa, 0x5e, 0x14, 0xcb, 0xd1],
-		fork_left: 0xe4ba_5342_4574_e251,
-		fork_right: 0x6a76_99f0_8c63_ebb3,
-	}.check_jump(ChaCha12Rng::from_seed_u64(42), 0x77f6_df64_9f89_0ed9);
+		fork_left: 0x5a3c_09cb_2794_5633,
+		fork_right: 0xc965_58b9_1f32_0ae1,
+	}.check_jump(ChaCha12Rng::from_seed_u64(42), 0x61bc_92a7_6617_f5ee);
 
 	ReproVector {
 		u32_value: 0x673a_7168,
@@ -344,9 +365,9 @@ fn test_from_seed() {
 		f32_bits: 0x3fc1_ee4e,
 		f64_bits: 0x3ff1_ddb6_993e_14a1,
 		bytes: [0x1f, 0x4f, 0xce, 0xfd, 0xfc, 0x17, 0x26, 0x31, 0x42, 0x1d, 0x2e, 0xea, 0x61, 0x00, 0xab, 0x72, 0x79],
-		fork_left: 0x4b96_469b_3e90_7350,
-		fork_right: 0xc564_52c4_15b8_8d1e,
-	}.check_jump(ChaCha20Rng::from_seed_u64(42), 0x81f7_1ca1_87b3_485b);
+		fork_left: 0xeb60_3ef4_c9c9_8ddd,
+		fork_right: 0x174f_aa01_96db_39fa,
+	}.check_jump(ChaCha20Rng::from_seed_u64(42), 0x4313_56bc_1232_e9ae);
 
 	ReproVector {
 		u32_value: 0xa09a_fa6c,
@@ -354,10 +375,10 @@ fn test_from_seed() {
 		f32_bits: 0x3fa3_41e8,
 		f64_bits: 0x3ff4_8641_b2ee_b0c8,
 		bytes: [0x04, 0x9d, 0x30, 0x32, 0x7e, 0xee, 0x85, 0x16, 0x22, 0xc6, 0x5e, 0xa3, 0x58, 0xaa, 0xb7, 0xd5, 0x0d],
-		fork_left: 0x9225_f952_3fba_9468,
-		fork_right: 0xa819_0d24_8fe2_641b,
+		fork_left: 0x5329_6204_ca66_dbdb,
+		fork_right: 0xe8e5_9925_cfe6_da64,
 	}.check_jump(ChaCha12Rng::from_seed([
 		0x0302_0100, 0x0706_0504, 0x0b0a_0908, 0x0f0e_0d0c,
 		0x1312_1110, 0x1716_1514, 0x1b1a_1918, 0x1f1e_1d1c,
-	]), 0x6fac_49bc_247c_6632);
+	]), 0x7d70_3df4_5275_81ae);
 }

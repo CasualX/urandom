@@ -1,8 +1,7 @@
 Performance comparison with `rand`
 ==================================
 
-These runs compare urandom (commit `173b3d0` plus the
-[AVX2 row shuffle](../src/rng/chacha/avx2.rs)) with [rand 0.10.5](https://docs.rs/rand/0.10.5/rand/).
+These runs compare urandom (commit `173b3d0`) with [rand 0.10.5](https://docs.rs/rand/0.10.5/rand/).
 Both crates use their default features. The benchmark ran on an AMD Ryzen 7 7800X3D
 with rustc 1.103.0-nightly (2026-12-27, LLVM 23.1.8) on Linux x86-64.
 The [benchmark configuration](../benchmarks/rand/.cargo/config.toml) sets
@@ -31,9 +30,7 @@ ChaCha12
 The [ChaCha benchmarks](../benchmarks/rand/benches/chacha_rng.rs) compare
 `rand::rngs::StdRng` with `urandom::new()`, which returns a wrapped `ChaCha12Rng`.
 Both use ChaCha12 with AVX2 on this machine and generate four 64-byte blocks
-per refill. Urandom leaves row B in place between quarter rounds and keeps
-`BlockRngImpl::fill_bytes` out of line. Rand uses `chacha20` 0.10.2 and
-`rand_core` 0.10.1.
+per refill. Rand uses `chacha20` 0.10.2 and `rand_core` 0.10.1.
 
 | Operation | rand | urandom | urandom throughput vs rand |
 |---|---:|---:|---:|
@@ -46,8 +43,6 @@ per refill. Urandom leaves row B in place between quarter rounds and keeps
 
 Urandom's scalar throughput was 4.6% to 9.6% higher. The 1 KiB and mixed
 workloads were within 1% of rand. Rand led on 32-byte fills in all five runs.
-System load increased during the last two runs, so small differences in
-the medians deserve caution.
 
 The 32-byte case draws repeatedly from the cache. The 1 KiB case consumes four
 whole refills per call. The mixed case draws one `u32` before each 256-byte fill,

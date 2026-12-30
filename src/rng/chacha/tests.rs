@@ -108,16 +108,31 @@ fn counter_wraps() {
 }
 
 #[test]
-fn stream_selector_wraps() {
-	let mut state = ChaChaState::<20>::new([0; 8], 0, u64::MAX);
-	BlockRng::jump(&mut state);
-	assert_eq!(state.get_stream(), 0);
+fn split_starts_the_next_stream_from_the_beginning() {
+	fn check<const N: usize>() where ChaChaRng<N>: SecureRng {
+		// The last stream wraps to stream zero, just like a freshly seeded generator.
+		let state = ChaChaState::<N>::new([42; 8], u64::MAX, u64::MAX);
+		let mut current = Random::from(ChaChaRng { inner: BlockRngImpl::new(state, 0) });
+		let first = ChaChaRng::<N>::from_seed([42; 8]).next_u64();
+		for offset in 0..=2 * mem::size_of::<ChaChaOutput>() {
+			let mut coordinator = current.clone();
+			let mut child = coordinator.split();
+			assert_eq!(child.next_u64(), current.clone().next_u64());
+			assert_eq!(coordinator.inner.buffered(), 0);
+			assert_eq!(coordinator.next_u64(), first, "ChaCha{N} at {offset}");
+			current.fill_bytes(&mut [0]);
+		}
+	}
+
+	check::<8>();
+	check::<12>();
+	check::<20>();
 }
 
 #[test]
 fn debug_redacts_secret_state() {
 	let state = ChaChaState::<20>::new([0xdeadbeef; 8], 1, 0);
-	let rng = ChaChaRng { inner: BlockRngImpl::new(state) };
+	let rng = ChaChaRng { inner: BlockRngImpl::new(state, 0) };
 	let debug = format!("{rng:?}");
 	assert_eq!(debug, "ChaChaRng { .. }");
 	assert!(!debug.contains("deadbeef"));
@@ -323,7 +338,7 @@ fn serde_requires_matching_round_count() {
 			assert_eq!(serde_json::from_value::<ChaCha12Rng>(saved.clone()).is_ok(), N == 12);
 			assert_eq!(serde_json::from_value::<ChaCha20Rng>(saved.clone()).is_ok(), N == 20);
 
-			saved["state"].as_array_mut().unwrap().remove(0);
+			saved.as_object_mut().unwrap().remove("rounds");
 			assert!(serde_json::from_value::<ChaChaRng<N>>(saved).is_err());
 		}
 	}
@@ -335,42 +350,81 @@ fn serde_requires_matching_round_count() {
 
 #[cfg(feature = "serde")]
 #[test]
-fn serde_cache_fields_are_atomic() {
-	let mut rand = ChaCha12Rng::from_seed_u64(42);
-	let initial = serde_json::to_value(&rand).unwrap();
-	assert!(initial.get("index").is_none());
-	assert!(initial.get("random").is_none());
+fn serde_preserves_byte_position() {
+	fn check<const N: usize>() where ChaChaRng<N>: SecureRng {
+		let state = ChaChaState::<N>::new([42; 8], u64::MAX, 0x1234_5678_9abc_def0);
+		let mut rand = Random::from(ChaChaRng { inner: BlockRngImpl::new(state, 0) });
+		for offset in 0..=2 * mem::size_of::<ChaChaOutput>() {
+			let saved = serde_json::to_value(&rand).unwrap();
+			let words: [u32; 12] = serde_json::from_value(saved["state"].clone()).unwrap();
+			let counter = u64::MAX.wrapping_add(offset as u64 / 64);
+			assert_eq!(&words[8..], &[counter as u32, (counter >> 32) as u32, 0x9abc_def0, 0x1234_5678]);
+			assert_eq!(saved["index"], offset % 64);
 
-	let _ = rand.next_u64();
-	let middle = serde_json::to_value(&rand).unwrap();
-	assert!(middle.get("index").is_some());
-	assert!(middle.get("random").is_some());
-	assert_eq!(middle["random"][0][0], 631540493);
+			let mut restored: Random<ChaChaRng<N>> = serde_json::from_value(saved.clone()).unwrap();
+			assert_eq!(serde_json::to_value(&restored).unwrap(), saved);
+			let mut original = rand.clone();
+			let mut child = original.split();
+			let mut restored_child = restored.split();
+			assert_eq!(restored_child.random_bytes::<257>(), child.random_bytes::<257>(), "ChaCha{N} at {offset}");
+			assert_eq!(restored.next_u64(), original.next_u64());
+			let (mut left, mut right) = original.fork();
+			let (mut restored_left, mut restored_right) = restored.fork();
+			assert_eq!(restored_left.next_u64(), left.next_u64());
+			assert_eq!(restored_right.next_u64(), right.next_u64());
+			rand.fill_bytes(&mut [0]);
+		}
+	}
 
-	rand.jump();
-	let jumped = serde_json::to_value(&rand).unwrap();
-	assert!(jumped.get("index").is_none());
-	assert!(jumped.get("random").is_none());
-
-	let expected = rand.clone().next_u64();
-	let mut restored: crate::Random<ChaCha12Rng> = serde_json::from_value(jumped.clone()).unwrap();
-	assert_eq!(restored.next_u64(), expected);
+	check::<8>();
+	check::<12>();
+	check::<20>();
 }
 
 #[cfg(feature = "serde")]
 #[test]
-fn serde_rejects_partial_cache() {
+fn serde_refills_from_the_current_block() {
+	// Stop eight bytes into each block of the original batch.
+	const OFFSET: u32 = 8;
 	let mut rand = ChaCha12Rng::from_seed_u64(42);
-	let _ = rand.next_u64();
-	let saved = serde_json::to_value(rand).unwrap();
+	rand.fill_bytes(&mut [0; OFFSET as usize]);
+	for block in 0..CN {
+		let saved = serde_json::to_value(&rand).unwrap();
+		let mut restored: Random<ChaCha12Rng> = serde_json::from_value(saved).unwrap();
 
-	let mut missing_random = saved.clone();
-	missing_random.as_object_mut().unwrap().remove("random");
-	assert!(serde_json::from_value::<ChaCha12Rng>(missing_random).is_err());
+		// Each consumed block makes room for one fresh block in the new batch.
+		let unread = rand.inner.buffered();
+		let fresh = block as u32 * BLOCK_BYTES;
+		assert_eq!(restored.inner.buffered(), unread + fresh);
+		assert_eq!(restored.inner.buffered(), CN as u32 * BLOCK_BYTES - OFFSET);
 
-	let mut missing_index = saved;
-	missing_index.as_object_mut().unwrap().remove("index");
-	assert!(serde_json::from_value::<ChaCha12Rng>(missing_index).is_err());
+		let mut original = rand.clone();
+		assert_eq!(restored.random_bytes::<{ 64 * CN }>(), original.random_bytes::<{ 64 * CN }>());
+		rand.fill_bytes(&mut [0; BLOCK_BYTES as usize]);
+	}
+}
+
+#[cfg(feature = "serde")]
+#[test]
+fn serde_normalizes_byte_offset() {
+	let state = ChaChaState::<12>::new([42; 8], u64::MAX, 7);
+	let start = Random::from(ChaChaRng { inner: BlockRngImpl::new(state, 0) });
+	let mut saved = serde_json::to_value(&start).unwrap();
+	for index in [64, 65, 255, 256, 257, 513] {
+		saved["index"] = index.into();
+		let mut restored: Random<ChaCha12Rng> = serde_json::from_value(saved.clone()).unwrap();
+		let mut expected = start.clone();
+		expected.fill_bytes(&mut [0; 513][..index]);
+		assert_eq!(serde_json::to_value(&restored).unwrap(), serde_json::to_value(&expected).unwrap());
+		assert_eq!(restored.next_u64(), expected.next_u64());
+	}
+
+	saved["index"] = u32::MAX.into();
+	let restored: ChaCha12Rng = serde_json::from_value(saved).unwrap();
+	let normalized = serde_json::to_value(restored).unwrap();
+	assert_eq!(normalized["state"][8], (u32::MAX / 64) - 1);
+	assert_eq!(normalized["state"][9], 0);
+	assert_eq!(normalized["index"], 63);
 }
 
 #[cfg(feature = "serde")]

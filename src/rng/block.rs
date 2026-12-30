@@ -1,11 +1,15 @@
 use super::*;
 
-pub trait BlockRng {
+pub trait BlockRng: Sized {
 	type Output: Copy + Default + PartialEq + Pod;
 
 	/// Generates the next block in a byte representation that is identical on little-endian and big-endian targets.
 	fn generate(&mut self, random: &mut Self::Output);
-	/// Advances the generator state by a large, implementation-defined distance.
+
+	/// Account for unread bytes and return the state and byte offset of the next draw.
+	fn position(&self, buffered: u32) -> (Self, u32);
+
+	/// Advance to the beginning of the next stream.
 	fn jump(&mut self);
 }
 
@@ -17,19 +21,47 @@ pub struct BlockRngImpl<T: BlockRng> {
 }
 
 impl<T: BlockRng> BlockRngImpl<T> {
+	/// Resume from the state and byte offset returned by `position`.
 	#[inline]
-	pub fn new(state: T) -> BlockRngImpl<T> {
-		BlockRngImpl {
+	pub fn new(state: T, offset: u32) -> BlockRngImpl<T> {
+		let mut rng = BlockRngImpl {
 			state,
 			index: !0,
 			random: T::Output::default(),
-		}
+		};
+		rng.reset_buffer(offset);
+		rng
+	}
+
+	/// Return the position of the next byte independently of the buffer size.
+	#[allow(dead_code)] // Used by serde impls
+	#[inline]
+	pub fn position(&self) -> (T, u32) {
+		self.state.position(self.buffered())
 	}
 
 	#[inline]
 	pub fn jump(&mut self) {
 		self.state.jump();
-		self.index = !0;
+		self.reset_buffer(0);
+	}
+
+	/// Returns the number of unread bytes left in the buffer.
+	#[inline]
+	pub fn buffered(&self) -> u32 {
+		(mem::size_of::<T::Output>() as u32).saturating_sub(self.index)
+	}
+
+	/// Discard cached output and resume at a byte offset from the current state.
+	#[inline]
+	pub fn reset_buffer(&mut self, offset: u32) {
+		if offset == 0 {
+			self.index = !0;
+		}
+		else {
+			self.state.generate(&mut self.random);
+			self.index = offset;
+		}
 	}
 
 	#[inline]
@@ -88,6 +120,3 @@ impl<T: BlockRng> Rng for BlockRngImpl<T> {
 		}
 	}
 }
-
-#[cfg(feature = "serde")]
-mod s;

@@ -14,7 +14,7 @@ Correct serialization depends on the backend support:
 | Floating-point state | Native Serde floating-point values | Support for infinities and NaNs if present |
 | Xoshiro256 state | Fixed structs containing integer state | Support unsigned 64-bit integers exactly |
 | SplittableRandom state | Fixed structs containing integer state | Support unsigned 64-bit integers exactly |
-| ChaCha state | A named newtype containing a map with a dynamic set of entries | Newtypes, maps, string-like field identifiers, and fixed sequences |
+| ChaCha state | A named newtype wrapping a struct with `rounds`, `state` and `index` | Newtypes, structs and fixed sequences |
 
 ## Distributions
 
@@ -37,12 +37,33 @@ Serde can save and restore the state of the publicly documented deterministic ge
 ### ChaCha
 
 `ChaCha8Rng`, `ChaCha12Rng`, and `ChaCha20Rng` expose distinct newtype names to
-Serde. For formats such as JSON that discard these names, the first word of the
-13-word `state` array also records the round count (8, 12, or 20).
-Deserialization rejects a missing round count or one that differs from the
-requested generator, even when the snapshot contains buffered output.
+Serde. Each wraps a struct with three fields. For example, after reading eight
+bytes from `ChaCha12Rng::from_seed_u64(42)`, the JSON snapshot is
 
-Serialized ChaCha state contains the secret seed and buffered keystream.
+```json
+{"rounds": 12, "state": [42, 0, 42, 0, 42, 0, 42, 0, 1, 0, 0, 0], "index": 8}
+```
+
+`rounds` identifies the variant even in formats that discard the newtype name.
+`state` is the ChaCha block state, a fixed array of 12 `u32` words.
+
+| Word indices | Contents |
+|---|---|
+| 0–7 | Seed in the order supplied to `from_seed` |
+| 8–9 | Block counter, low word first |
+| 10–11 | Stream identifier, low word first |
+
+`index` counts bytes from the start of the indicated block. Serialization
+always writes an index from 0 to 63. Deserialization accepts any `u32` index
+and advances the counter by one block for every 64 bytes, wrapping at 2⁶⁴.
+For example, block 1 with index 100 is equivalent to block 2 with index 36.
+The position is independent of how many blocks the generator buffers.
+
+Deserialization rejects a missing or mismatched round count.
+Snapshots from alpha.1 through alpha.4 use older formats
+and cannot be restored directly.
+
+Serialized ChaCha state contains the secret seed.
 Anyone who obtains it can reproduce the stream. It must be protected
 with the same care as the original seed.
 
