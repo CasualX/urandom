@@ -25,7 +25,7 @@ Add this to your `Cargo.toml`:
 
 ```toml
 [dependencies]
-urandom = "1.0.0-alpha.4"
+urandom = "1.0.0-alpha.5"
 ```
 
 Quick Start
@@ -77,7 +77,8 @@ This crate provides two levels of reproducibility:
   Their algorithms, seed expansion, and method behavior are not changed, including for performance improvements.
   With the `serde` feature, saved generator state remains readable and resumes the same stream at the saved position.
 
-  The calls must match exactly: one `next_u64()` is not equivalent to two `next_u32()` calls or `next_f64()` call.
+  The exact call sequence matters. Depending on the generator, replacing one `next_u64()` call
+  with two `next_u32()` calls can change the stream.
   Construction from system entropy is intentionally non-deterministic.
 
 * Distributions and sampling algorithms preserve their observable behavior between patch releases of the same

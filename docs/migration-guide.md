@@ -6,15 +6,21 @@ Update the dependency first:
 
 ```toml
 [dependencies]
-urandom = "1.0.0-alpha.4"
+urandom = "1.0.0-alpha.5"
 ```
 
-## Upgrading from 1.0.0-alpha.3
+## Upgrading to 1.0.0-alpha.5
 
-**ChaCha snapshots from alpha.3 are incompatible with alpha.4.** The first word
-of the serialized `state` array now identifies the round count. This lets Serde
-reject a snapshot from a different ChaCha variant even in formats such as JSON.
-If you need to replay an existing run, keep it on `=1.0.0-alpha.3`.
+For exact replays of existing recordings, pin the version that created them.
+
+### Saved state
+
+- [ChaCha snapshots](serde.md#chacha) now store `rounds`, a 12-word `state` and the byte offset
+  `index` within the current block. Cached output is regenerated on restore. Earlier snapshots
+  cannot be loaded directly.
+- [Uniform integer samplers](serde.md#uniform-integers) now store inclusive `low` and `high` bounds.
+  Rebuild integer, `char` and `Duration` samplers from their original bounds. Formats that omit
+  field names can silently read an old range length as the new upper bound.
 
 ### Generic code
 
@@ -25,8 +31,10 @@ If you need to replay an existing run, keep it on `=1.0.0-alpha.3`.
 
 ### Reproducible output
 
-- ChaCha now drains buffered bytes first. Consecutive `fill_bytes` calls produce the same bytes as one combined fill.
-  Output can differ from alpha.3 when a fill of at least 256 bytes starts with bytes still buffered.
+- ChaCha's `fill_bytes`, `next_u32` and `next_u64` consume one continuous byte stream.
+  Word reads use little-endian order and preserve every byte across buffer boundaries.
+- ChaCha's `jump()` starts the next stream at block counter 1. `split()` returns the current
+  stream at its exact byte position and advances the caller to the start of the next stream.
 - `Xoshiro256Rng::from_seed([0; 4])` now uses `[1, 0, 0, 0]` to avoid an all-zero stream.
 - `Triangular` avoids intermediate overflow on large finite ranges, and `LogNormal::from_mean_cv`
   preserves small coefficients of variation. Both changes can affect sampled values.
