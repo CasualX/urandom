@@ -8,6 +8,17 @@ use super::*;
 ///
 /// This is the `SplittableRandom` algorithm described by Steele, Lea, and Flood in
 /// [*Fast Splittable Pseudorandom Number Generators*](https://gee.cs.oswego.edu/dl/papers/oopsla14.pdf).
+///
+/// # Java compatibility
+///
+/// [`Self::from_seed_u64`] matches Java's [`new SplittableRandom(long)`][java] in OpenJDK 21.
+/// Given the same seed bits and call sequence, [`Rng::next_u32`], [`Rng::next_u64`] and
+/// [`Rng::fill_bytes`] produce the same bits as `nextInt()`, `nextLong()` and `nextBytes()`, respectively.
+///
+/// [`Random::fork`] returns the two streams produced by Java's `split()`. The left
+/// continues the original generator after the split and the right matches the returned child.
+///
+/// [java]: https://github.com/openjdk/jdk21u/blob/master/src/java.base/share/classes/java/util/SplittableRandom.java
 #[derive(Clone, Debug)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct SplittableRandom {
@@ -46,10 +57,13 @@ impl SplittableRandom {
 		Random::from(SplittableRandom { state, gamma })
 	}
 
-	/// Creates an instance from 128 bits of seed material.
+	/// Initializes the generator's state from two seed words.
 	///
-	/// The first word is used as the starting point. The second is mixed into the stream increment,
-	/// making it odd and ensuring that it has at least 24 bit transitions.
+	/// The first word sets the starting position directly. The second is mixed
+	/// to produce an odd stream increment with at least 24 bit transitions.
+	///
+	/// For most uses, prefer [`Self::from_seed_u64`]. If you need multiple streams,
+	/// use [`Random::fork`]. Varying only the first word can produce overlapping streams.
 	///
 	/// # Examples
 	///

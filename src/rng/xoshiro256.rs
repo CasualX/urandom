@@ -53,14 +53,22 @@ impl Xoshiro256Rng {
 		Self::from_seed(seed)
 	}
 
-	/// Creates a new instance directly from its native 256-bit seed.
+	/// Initializes the generator's 256-bit state directly.
 	///
-	/// The all-zero seed is replaced with `[1, 0, 0, 0]` to avoid getting stuck in the zero state.
+	/// Choose a seed with bits well distributed across all four words. The all-zero
+	/// seed is replaced with `[1, 0, 0, 0]` to keep the generator from getting stuck,
+	/// but this is still a poor seed.
+	///
+	/// For most uses, prefer [`Self::from_seed_u64`]. It expands a single integer
+	/// into a well-distributed initial state, even when the integer is zero.
 	///
 	/// # Examples
 	///
 	/// ```
-	/// let seed = [1, 2, 3, 4];
+	/// let seed = [
+	///     0x6a09_e667_f3bc_c909, 0xbb67_ae85_84ca_a73b,
+	///     0x3c6e_f372_fe94_f82b, 0xa54f_f53a_5f1d_36f1,
+	/// ];
 	/// let mut rand = urandom::rng::Xoshiro256Rng::from_seed(seed);
 	/// let value: u64 = rand.random();
 	/// ```
