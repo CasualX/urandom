@@ -62,13 +62,23 @@ fn test_wmul128() {
 ///
 /// For ranges smaller than `2^32`, `usize` and `isize` produce identical results on 32- and 64-bit targets.
 ///
+/// With the `serde` feature, the sampler stores both inclusive bounds so the interval
+/// is preserved across pointer widths whenever both bounds fit the destination type.
+///
 /// [^1]: Daniel Lemire (2018). [*Fast Random Integer Generation in an Interval*](https://arxiv.org/abs/1805.10941). Université du Québec (TELUQ), Canada
 #[derive(Copy, Clone, Debug)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct UniformInt<T> {
 	base: T,
 	// When T is signed, it is really an unsigned integer of the same size
 	pub(crate) range: T,
+}
+
+#[cfg(feature = "serde")]
+#[derive(serde::Serialize, serde::Deserialize)]
+#[serde(rename = "UniformInt")]
+struct Bounds<T> {
+	low: T,
+	high: T,
 }
 
 impl<T> UniformInt<T> {
@@ -82,6 +92,24 @@ macro_rules! impl_uniform_int {
 	($ty:ty, $unsigned:ty, $large:ty, $method:ident, $wmul:ident) => {
 		impl SampleUniform for $ty {
 			type Sampler = UniformInt<$ty>;
+		}
+
+		#[cfg(feature = "serde")]
+		impl serde::Serialize for UniformInt<$ty> {
+			fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+				let low = self.base;
+				// Wrapping also handles the full-range sentinel and signed range overflow.
+				let high = low.wrapping_add(self.range.wrapping_sub(1));
+				Bounds { low, high }.serialize(serializer)
+			}
+		}
+
+		#[cfg(feature = "serde")]
+		impl<'de> serde::Deserialize<'de> for UniformInt<$ty> {
+			fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+				let Bounds { low, high } = Bounds::<$ty>::deserialize(deserializer)?;
+				Self::try_new_inclusive(low, high).map_err(serde::de::Error::custom)
+			}
 		}
 
 		impl UniformSampler<$ty> for UniformInt<$ty> {
@@ -158,3 +186,32 @@ impl_uniform_int! { usize, u32, u64, next_u64, wmul64 }
 impl_uniform_int! { isize, u64, u64, next_u64, wmul64 }
 #[cfg(target_pointer_width = "64")]
 impl_uniform_int! { usize, u64, u64, next_u64, wmul64 }
+
+#[cfg(feature = "serde")]
+#[test]
+fn serde_preserves_inclusive_bounds() {
+	fn check<T>(distr: Uniform<T>, expected: &str)
+	where
+		T: SampleUniform + fmt::Debug + PartialEq,
+		T::Sampler: serde::Serialize + for<'de> serde::Deserialize<'de>,
+	{
+		let saved = serde_json::to_string(&distr).unwrap();
+		assert_eq!(saved, expected);
+		let restored: Uniform<T> = serde_json::from_str(&saved).unwrap();
+		let mut a = crate::seeded(42);
+		let mut b = a.clone();
+		for _ in 0..16 {
+			assert_eq!(a.sample(&distr), b.sample(&restored));
+		}
+	}
+
+	check(Uniform::new(10u32, 20), r#"{"low":10,"high":19}"#);
+	check(Uniform::new_inclusive(-5i8, -5), r#"{"low":-5,"high":-5}"#);
+	check(Uniform::new_inclusive(0i8, i8::MAX), r#"{"low":0,"high":127}"#);
+	check(Uniform::new_inclusive(i8::MIN, i8::MAX), r#"{"low":-128,"high":127}"#);
+	check(Uniform::new_inclusive(0u8, u8::MAX), r#"{"low":0,"high":255}"#);
+	// On 32-bit targets these ranges are stored as isize::MIN and zero.
+	check(Uniform::new_inclusive(0isize, i32::MAX as isize), r#"{"low":0,"high":2147483647}"#);
+	check(Uniform::new_inclusive(0usize, u32::MAX as usize), r#"{"low":0,"high":4294967295}"#);
+	assert!(serde_json::from_str::<Uniform<u32>>(r#"{"low":2,"high":1}"#).is_err());
+}

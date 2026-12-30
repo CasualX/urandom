@@ -26,8 +26,15 @@ wide integers, rejection of non-finite floats, loss of floating-point precision
 in a text representation, or a numeric range imposed by another ecosystem.
 Whether such values round-trip is a property of the backend.
 
-Deserialization restores stored sampler state directly instead of reconstructing
-the distribution from its public constructor arguments.
+### Uniform integers
+
+`UniformInt<T>` and `Uniform<T>` for integer types store the inclusive bounds
+`low` and `high`. For example, both `10..20` and `10..=19` serialize to
+`{"low":10,"high":19}` in JSON. Deserialization rejects reversed bounds.
+
+For `usize` and `isize`, the interval survives a change in pointer width if
+both bounds fit the destination type. A full 32-bit interval remains the
+same interval on a 64-bit target, though the sample sequence can differ.
 
 ## Generator state
 
