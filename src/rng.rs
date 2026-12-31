@@ -98,6 +98,25 @@ use sealed::Sealed;
 /// Publicly documented deterministic generators follow the module-level
 /// [reproducibility guarantee](crate::rng#reproducibility-guarantee).
 pub trait Rng: Sealed {
+	/// Returns `true` if the generator naturally produces 64 bits per step.
+	///
+	/// Use this hint when choosing between algorithms based on [`Rng::next_u32`]
+	/// and [`Rng::next_u64`]. For example, [`Float01`](crate::distr::Float01)
+	/// uses the extra bits to sample an `f32` in a single draw.
+	///
+	/// The preference is fixed for each generator and querying it does not
+	/// advance the random stream.
+	///
+	/// # Examples
+	///
+	/// ```
+	/// use urandom::{Rng, rng::ChaCha12Rng};
+	///
+	/// assert!(urandom::seeded(42).prefer_u64());
+	/// assert!(!ChaCha12Rng::from_seed_u64(42).prefer_u64());
+	/// ```
+	fn prefer_u64(&self) -> bool;
+
 	/// Returns the next `u32` in the sequence.
 	fn next_u32(&mut self) -> u32;
 

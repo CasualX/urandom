@@ -102,6 +102,10 @@ impl Sealed for Xoshiro256Rng {}
 
 impl Rng for Xoshiro256Rng {
 	#[inline]
+	fn prefer_u64(&self) -> bool {
+		true
+	}
+	#[inline]
 	fn next_u32(&mut self) -> u32 {
 		(next_plus(&mut self.state) >> 32) as u32
 	}

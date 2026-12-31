@@ -102,6 +102,10 @@ impl Sealed for SplittableRandom {}
 
 impl Rng for SplittableRandom {
 	#[inline]
+	fn prefer_u64(&self) -> bool {
+		true
+	}
+	#[inline]
 	fn next_u32(&mut self) -> u32 {
 		mix32(next_seed(&mut self.state, self.gamma))
 	}

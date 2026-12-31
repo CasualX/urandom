@@ -50,6 +50,10 @@ impl<I> Sealed for MockRng<I> {}
 
 impl<I> Rng for MockRng<I> where I: Iterator<Item = u64> {
 	#[inline]
+	fn prefer_u64(&self) -> bool {
+		false
+	}
+	#[inline]
 	fn next_u32(&mut self) -> u32 {
 		self.0.next().unwrap() as u32
 	}

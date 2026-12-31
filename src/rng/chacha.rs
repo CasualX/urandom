@@ -146,6 +146,10 @@ impl<const N: usize> core::fmt::Debug for ChaChaRng<N> {
 
 impl<const N: usize> Rng for ChaChaRng<N> where Self: SecureRng {
 	#[inline]
+	fn prefer_u64(&self) -> bool {
+		false
+	}
+	#[inline]
 	fn next_u32(&mut self) -> u32 {
 		self.inner.next_u32()
 	}

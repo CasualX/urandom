@@ -44,6 +44,10 @@ impl<const N: usize> SystemRng<N> {
 impl<const N: usize> Sealed for SystemRng<N> {}
 
 impl<const N: usize> Rng for SystemRng<N> {
+	#[inline]
+	fn prefer_u64(&self) -> bool {
+		false
+	}
 	fn next_u32(&mut self) -> u32 {
 		let mut index = self.index as usize;
 		// Generate a new block if there are no more random words

@@ -74,6 +74,10 @@ impl Sealed for WyrandRng {}
 
 impl Rng for WyrandRng {
 	#[inline]
+	fn prefer_u64(&self) -> bool {
+		true
+	}
+	#[inline]
 	fn next_u32(&mut self) -> u32 {
 		(wyrand(&mut self.state) >> 32) as u32
 	}

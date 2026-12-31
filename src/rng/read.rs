@@ -36,6 +36,10 @@ impl<R> Sealed for ReadRng<R> {}
 
 impl<R: io::Read> Rng for ReadRng<R> {
 	#[inline]
+	fn prefer_u64(&self) -> bool {
+		false
+	}
+	#[inline]
 	fn next_u32(&mut self) -> u32 {
 		let mut buf = [0u8; 4];
 		if let Err(err) = self.reader.read_exact(&mut buf) {

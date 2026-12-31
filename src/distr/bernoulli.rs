@@ -56,8 +56,8 @@ fn test_trivial() {
 
 #[test]
 fn exact_threshold_belongs_to_failure_side() {
-	// Float01 maps these two words to exactly 0.5.
+	// Float01 maps this word to exactly 0.5.
 	// A strict comparison keeps the boundary on the failure side.
-	let mut rand = crate::rng::MockRng::slice(&[u64::MAX, 0]);
+	let mut rand = crate::rng::MockRng::slice(&[1]);
 	assert!(!rand.sample(&Bernoulli::new(0.5)));
 }

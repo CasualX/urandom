@@ -2,32 +2,43 @@ use super::*;
 
 /// Uniform distribution of floats in the open interval `(0, 1)`.
 ///
+/// Use `Float01` when you need accurate probabilities for rare events.
+/// The spacing between possible values decreases toward zero, preserving
+/// relative precision. [`Random::chance`] uses `Float01` for `f64` probabilities.
+///
+/// For example, an event with probability `1e-8` should occur about once in
+/// 100 million trials. With [`StandardUniform`] on `f32`, only zero falls below
+/// this threshold, so the event would occur about once in 8.4 million trials.
+///
+/// ```
+/// use urandom::distr::Float01;
+///
+/// let mut rand = urandom::seeded(42);
+/// let rare_event = rand.sample::<f32, _>(Float01) < 1e-8;
+/// ```
+///
+/// # Algorithm
+///
+/// In a uniform sample, half the values fall in `[1/2, 1)`, a quarter in
+/// `[1/4, 1/2)`, an eighth in `[1/8, 1/4)`, and so on. Each interval
+/// corresponds to a single floating-point exponent.
+///
+/// Counting the zeros before the first one in a stream of random bits gives
+/// exactly these probabilities. After `k` zeros, the exponent is `-1 - k`.
+/// A uniformly random mantissa then selects a value within that interval.
+///
 /// # Precision
 ///
-/// This implementation does not suffer from bias in the low bits of the mantissa.
+/// | Sample type | Mantissa bits | Zero count bits | Minimum |
+/// | --- | ---: | ---: | ---: |
+/// | `f32`[^1] | 23 | 41 | `2^-65` |
+/// | `f32`[^2] | 23 | 73 | `2^-74` |
+/// | `f64` | 52 | 76 | `2^-77` |
 ///
-/// # Practical limitations
+/// [^1]: When [`Rng::prefer_u64`] returns `true`, the zero count uses 41 independent bits.
+///     For values below `2^-41`, it extends into the 23 mantissa bits and can reach 64.
 ///
-/// The sampler uses a fixed amount of random data, so the smallest value it can return is `2^-65`.
-/// This makes values very close to zero slightly less accurate, but the difference is negligible in normal use.
-///
-/// # Implementation notes
-///
-/// The implementation is simple, fast and straighforward from the following observations:
-///
-/// Dividing a floating point number in half is exactly the same as subtracting one from its exponent.
-/// With a given exponent the mantissa provides all values between 2<sup>exp</sup> and 2<sup>exp+1</sup>.
-///
-/// Eg. With an exponent of `-1` the resulting mantissa defines a floating point number in half-open interval `[0.5, 1.0)`.
-/// With an exponent of `-2` the floating point number is in the half-open interval `[0.25, 0.5)` and so on.
-///
-/// In a loop flip a coin, if heads produce a floating point number with the current exponent starting at `-1` if tails subtract one from the exponent and repeat.
-/// This produces smaller floating point numbers with exponentially less probability (of base 2) which is exactly what we want.
-///
-/// The loop can be avoided by generating a single `u64` and looking at the individual bits, subtract one for every `0` bit until a `1` bit is encountered.
-/// This operation is efficiently implemented in hardware known as the _count leading zeros_ instruction (eg. [`LZCNT` in x86](https://www.felixcloutier.com/x86/lzcnt)).
-///
-/// The result is two calls to the Rng, one for generating 64 bits worth of coin flips and one for generating the mantissa of the resulting float.
+/// [^2]: When [`Rng::prefer_u64`] returns `false`, the zero count uses up to 73 independent bits.
 #[derive(Copy, Clone, Debug)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Float01;
@@ -35,29 +46,33 @@ pub struct Float01;
 impl Distribution<f32> for Float01 {
 	#[inline]
 	fn sample<R: Rng + ?Sized>(&self, rand: &mut Random<R>) -> f32 {
-		let exp = 126 - rand.next_u64().leading_zeros();
-		replace_exponent_f32(rand.next_f32(), exp)
+		if rand.prefer_u64() {
+			// 64 bits ought to be enough for everyone :)
+			let bits = rand.next_u64();
+			let exp = 126 - bits.trailing_zeros();
+			f32::from_bits((exp << 23) | (bits >> 41) as u32)
+		}
+		else {
+			let bits = rand.next_u32();
+			let mut zeros = bits.trailing_zeros();
+			if zeros >= 9 {
+				zeros = 9 + rand.next_u64().leading_zeros();
+			}
+			f32::from_bits(((126 - zeros) << 23) | (bits >> 9))
+		}
 	}
 }
 
 impl Distribution<f64> for Float01 {
 	#[inline]
 	fn sample<R: Rng + ?Sized>(&self, rand: &mut Random<R>) -> f64 {
-		let exp = 1022 - rand.next_u64().leading_zeros();
-		replace_exponent_f64(rand.next_f64(), exp)
+		let bits = rand.next_u64();
+		let mut zeros = bits.trailing_zeros();
+		if zeros >= 12 {
+			zeros = 12 + rand.next_u64().leading_zeros();
+		}
+		f64::from_bits(((1022 - zeros as u64) << 52) | (bits >> 12))
 	}
-}
-
-#[inline]
-fn replace_exponent_f32(value: f32, exp: u32) -> f32 {
-	let mantissa = value.to_bits() & ((1 << f32::MANTISSA_DIGITS - 1) - 1);
-	f32::from_bits(exp << (f32::MANTISSA_DIGITS - 1) | mantissa)
-}
-
-#[inline]
-fn replace_exponent_f64(value: f64, exp: u32) -> f64 {
-	let mantissa = value.to_bits() & ((1 << f64::MANTISSA_DIGITS - 1) - 1);
-	f64::from_bits((exp as u64) << (f64::MANTISSA_DIGITS - 1) | mantissa)
 }
 
 #[cfg(feature = "getrandom")]
@@ -71,11 +86,9 @@ fn test_yolo() {
 
 #[test]
 fn test_edges() {
-	let mut rand = crate::rng::MockRng::slice(&[0, 0, !0, !0]);
-	let low_float: f64 = rand.sample(&Float01);
-	let low_bits = low_float.to_bits();
-	let high_float: f64 = rand.sample(&Float01);
-	let high_bits = high_float.to_bits();
-	assert!(low_float > 0.0 && low_float < 1.0, "double({low_float}) bits({low_bits:#x})");
-	assert!(high_float > 0.0 && high_float < 1.0, "double({high_float}) bits({high_bits:#x})");
+	let mut rand = crate::rng::MockRng::slice(&[0, 0, !0, 0, 0, !0]);
+	assert_eq!(rand.sample::<f32, _>(Float01), f32::from_bits((127 - 74) << 23));
+	assert_eq!(rand.sample::<f32, _>(Float01), 1.0f32.next_down());
+	assert_eq!(rand.float01(), f64::from_bits((1023 - 77) << 52));
+	assert_eq!(rand.float01(), 1.0f64.next_down());
 }
