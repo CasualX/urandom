@@ -26,6 +26,11 @@ wide integers, rejection of non-finite floats, loss of floating-point precision
 in a text representation, or a numeric range imposed by another ecosystem.
 Whether such values round-trip is a property of the backend.
 
+A deserializer may accept inputs that a distribution constructed with valid
+parameters would never serialize. Deserialization of malformed or otherwise
+invalid distribution states is not guaranteed. Future releases may introduce
+additional validation and reject previously accepted invalid states.
+
 ### Uniform integers
 
 `UniformInt<T>` and `Uniform<T>` for integer types store the inclusive bounds
