@@ -367,22 +367,8 @@ impl<R: Rng + ?Sized> Random<R> {
 		len
 	}
 
-	/// Returns a random usize in the `[0, len)` interval.
-	///
-	/// If the `len` is zero an arbitrary value is returned directly from the Rng.
-	/// When used with indexing the bounds check should fail. Do not assume this value is inbounds.
-	///
-	/// # Examples
-	///
-	/// ```
-	#[cfg_attr(feature = "getrandom", doc = "let mut rand = urandom::new();")]
-	#[cfg_attr(not(feature = "getrandom"), doc = "let mut rand = urandom::seeded(42);")]
-	/// for len in 1..12345 {
-	/// 	let index = rand.index(len);
-	/// 	assert!(index < len, "len:{len} index:{index} was not inbounds");
-	/// }
-	/// ```
-	pub fn index(&mut self, len: usize) -> usize {
+	/// Returns a random index in `0..len`, or an arbitrary `usize` if `len` is zero.
+	fn index(&mut self, len: usize) -> usize {
 		distr::UniformInt::constant(0, len).sample(self)
 	}
 

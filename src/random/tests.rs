@@ -1,3 +1,12 @@
+#[test]
+fn index_is_in_bounds_for_nonzero_lengths() {
+	let mut rand = crate::seeded(42);
+	for len in 1..12345 {
+		let index = rand.index(len);
+		assert!(index < len, "index {index} out of bounds for length {len}");
+	}
+}
+
 #[cfg(feature = "getrandom")]
 #[test]
 fn test_choose() {
