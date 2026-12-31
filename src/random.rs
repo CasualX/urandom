@@ -220,7 +220,7 @@ impl<R: Rng + ?Sized> Random<R> {
 	///
 	/// See the [`distr`] documentation for a list of available distributions.
 	#[inline]
-	pub fn sample<T, D: Distribution<T>>(&mut self, distr: &D) -> T {
+	pub fn sample<T, D: Distribution<T>>(&mut self, distr: D) -> T {
 		distr.sample(self)
 	}
 
