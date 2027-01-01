@@ -37,18 +37,18 @@ fn fill_bytes_urandom(b: &mut Bencher) {
 	});
 }
 
-// Move each scalar generator into the closure so the compiler can keep its
-// state in registers across draws, even with black_box on every result.
+// Consume the sum once per batch so the compiler can optimize across draws.
 #[bench]
 fn u32_rand(b: &mut Bencher) {
 	let mut rng: SmallRng = rand::make_rng();
 
 	b.bytes = size_of::<u32>() as u64 * RAND_BENCH_N;
 	b.iter(move || {
+		let mut sum = 0u32;
 		for _ in 0..RAND_BENCH_N {
-			let value = rng.next_u32();
-			black_box(value);
+			sum = sum.wrapping_add(rng.random::<u32>());
 		}
+		black_box(sum);
 	});
 }
 
@@ -58,10 +58,11 @@ fn u32_urandom(b: &mut Bencher) {
 
 	b.bytes = size_of::<u32>() as u64 * RAND_BENCH_N;
 	b.iter(move || {
+		let mut sum = 0u32;
 		for _ in 0..RAND_BENCH_N {
-			let value: u32 = rand.random();
-			black_box(value);
+			sum = sum.wrapping_add(rand.random::<u32>());
 		}
+		black_box(sum);
 	});
 }
 
@@ -71,10 +72,11 @@ fn u64_rand(b: &mut Bencher) {
 
 	b.bytes = size_of::<u64>() as u64 * RAND_BENCH_N;
 	b.iter(move || {
+		let mut sum = 0u64;
 		for _ in 0..RAND_BENCH_N {
-			let value = rng.next_u64();
-			black_box(value);
+			sum = sum.wrapping_add(rng.random::<u64>());
 		}
+		black_box(sum);
 	});
 }
 
@@ -84,10 +86,11 @@ fn u64_urandom(b: &mut Bencher) {
 
 	b.bytes = size_of::<u64>() as u64 * RAND_BENCH_N;
 	b.iter(move || {
+		let mut sum = 0u64;
 		for _ in 0..RAND_BENCH_N {
-			let value: u64 = rand.random();
-			black_box(value);
+			sum = sum.wrapping_add(rand.random::<u64>());
 		}
+		black_box(sum);
 	});
 }
 
@@ -97,10 +100,11 @@ fn f64_rand(b: &mut Bencher) {
 
 	b.bytes = size_of::<f64>() as u64 * RAND_BENCH_N;
 	b.iter(move || {
+		let mut sum = 0.0;
 		for _ in 0..RAND_BENCH_N {
-			let value: f64 = rng.random();
-			black_box(value);
+			sum += rng.random::<f64>();
 		}
+		black_box(sum);
 	});
 }
 
@@ -110,9 +114,10 @@ fn f64_urandom(b: &mut Bencher) {
 
 	b.bytes = size_of::<f64>() as u64 * RAND_BENCH_N;
 	b.iter(move || {
+		let mut sum = 0.0;
 		for _ in 0..RAND_BENCH_N {
-			let value: f64 = rand.random();
-			black_box(value);
+			sum += rand.random::<f64>();
 		}
+		black_box(sum);
 	});
 }

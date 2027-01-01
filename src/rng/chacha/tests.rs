@@ -294,6 +294,19 @@ fn word_draws_follow_the_byte_stream() {
 }
 
 #[test]
+fn cached_fills_preserve_stream_order() {
+	const LEN: usize = 2 * mem::size_of::<ChaChaOutput>();
+	let mut rand = ChaCha12Rng::from_seed_u64(42);
+	let mut whole = rand.clone();
+	let expected = whole.random_bytes::<LEN>();
+
+	for chunk in expected.chunks_exact(32) {
+		assert_eq!(rand.random_bytes::<32>(), chunk);
+	}
+	assert_eq!(rand.next_u64(), whole.next_u64());
+}
+
+#[test]
 fn consecutive_fills_preserve_stream_order() {
 	fn check<const N: usize>() where ChaChaRng<N>: SecureRng {
 		// Two full caches and a trailing byte, split at every possible offset.

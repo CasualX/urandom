@@ -1,24 +1,17 @@
 # Why I built urandom
 
-I started urandom as a fork of [`rand`] because using randomness in Rust feels
-off, its API difficult to discover over many crates and hidden state in threads.
+I started urandom as a fork of [`rand`]. I wanted to find common operations
+in one place and to own the random state I was using. I liked rand's
+distribution model, so I kept it and built the rest of the API around
+a single object, `Random`.
 
-I want one obvious object with methods for discovering randomness and its utilities.
-I also wanted random state to be fully owned by the caller, no hidden thread-local state.
-Those preferences shaped urandom to what it is today.
-
-This is not an attempt to reproduce everything in the Rust Random ecosystem.
-It is my opinionated alternative: a smaller API and a fixed set of generators.
-
-I did keep the parts of rand I liked. Its distribution model was already well designed,
-so urandom retains that approach rather than inventing a new abstraction.
-
-The examples and details below compare `urandom` 1.0 with `rand` 0.10.5.
-urandom requires Rust 1.95 or newer, while rand requires Rust 1.85 or newer.
+This comparison covers the development version of urandom 1.0.0-alpha.5 and
+rand 0.10.5, both with default features. Urandom requires Rust 1.95 or
+newer and rand requires Rust 1.85 or newer.
 
 ## One place to look
 
-Here is a small example of use of rand:
+This example uses rand to roll a die, pick a color and shuffle a list.
 
 ```rust
 use rand::prelude::*;
@@ -33,12 +26,12 @@ let mut numbers: Vec<_> = (1..=10).collect();
 numbers.shuffle(&mut rng);
 ```
 
-The code is fine once you know the API.
-My frustration is that its methods come from traits implemented on different types.
-An operation may be on the RNG, slice, or iterator, and it only appears when the right trait is in scope.
-The prelude makes the imports shorter, but it does not make the design easier to discover.
+Rand's [prelude] brings all three traits into scope. `RngExt` provides
+`random_range`, `IndexedRandom` provides `choose` and `SliceRandom` provides
+`shuffle`. My frustration is that you still need to know whether to look
+for an operation on the generator, the collection or an iterator.
 
-In urandom, the same operations live on `Random`:
+In urandom, the same methods live on `Random`.
 
 ```rust
 let mut rng = urandom::new();
@@ -52,20 +45,23 @@ let mut numbers: Vec<_> = (1..=10).collect();
 rng.shuffle(&mut numbers);
 ```
 
-If you have a `Random`, IDE completion shows the useful consumer API:
-`random`, `uniform`, `chance`, `choose`, `shuffle`, `sample`, and the rest.
-You do not need to know which extension trait owns the operation before you can find it.
+With a `Random`, IDE completion shows `random`, `uniform`, `chance`, `choose`,
+`shuffle`, `sample` and the other sampling methods in one place.
 This is the main reason urandom exists.
 
 ## Random state should be visible
 
-`rand::rng()` returns a handle to a thread-local ChaCha12 generator. It is a
-convenient and cryptographically secure default, but the state itself is ambient:
-I have a general aversion to hidden mutable state and I prefer explicitness.
+`rand::rng()` returns a handle to a [thread-local generator] based on ChaCha12.
+Two handles on the same thread draw from the same stream. The generator
+periodically reseeds itself from the operating system.
 
-`urandom::new()` creates a newly seeded ChaCha12 generator owned by the caller.
-Select Xoshiro256 explicitly when cryptographic security is unnecessary and its
-performance is useful:
+Rand also makes it easy to own a generator. For example,
+[`rand::make_rng::<rand::rngs::StdRng>()`][make_rng] returns an independent
+`StdRng`. With default features it draws the seed from the thread-local
+generator. With `thread_rng` disabled and `sys_rng` enabled, it uses `SysRng`.
+
+Each call to `urandom::new()` creates a fresh ChaCha12 generator owned by
+the caller. For non-cryptographic use, Xoshiro256 can be selected explicitly.
 
 ```rust
 let mut secure = urandom::new();
@@ -75,85 +71,94 @@ let mut fast = urandom::rng::Xoshiro256Rng::new();
 With the default `getrandom` feature, both are seeded from the operating
 system through the [`getrandom`] crate.
 
-I prefer this ownership model because dependencies and consumption order remain
-visible in the program. Passing the generator, storing it in a struct, or
-creating an independent stream uses normal Rust values rather than access to
-thread-local state.
-
-Rand also has owned `SmallRng` and `StdRng`, named Xoshiro and ChaCha generators,
-and a direct system source. It gives you the illusion of more choices;
-urandom makes the common choice direct and more visible.
+I prefer this ownership model because it makes it clear which calls
+advance the generator's state.
 
 ## Smaller contract
 
-Rand's low-level traits connect a large ecosystem. A library can accept a
-generic rand RNG, and callers can supply generators from other crates.
-[`rand_distr`] adds a broad distribution catalog on the same interface.
-That creates a large sprawling graph of randomness crates in your dependencies.
+Rand's `TryRng` and `Rng` traits let libraries accept generators from other
+crates. [`rand_distr`] builds on the same interface and adds a much larger
+collection of distributions. Rand is a good fit for applications that need
+a third-party generator or a distribution from that collection.
 
-Urandom's `Rng` trait is sealed. You cannot plug an arbitrary third-party
-generator into `Random`. That limitation lets me design the
-generator and consumer sides together, keep the public contract small, and
-in return optimize for my use case.
+Urandom's [`Rng` trait](../src/rng.rs) is sealed. That limitation lets me
+design the generator and consumer APIs together. Callers can still implement
+`Distribution` for their own types. Both crates let you pass a distribution
+to `sample` by value or by reference.
 
-Its RNG traits are intentionally incompatible with rand. They exist to support
-the generators supplied by urandom, not as another ecosystem-wide interface.
-Keeping the generators, distributions, and sampling algorithms together also
-makes the implementation easier to maintain.
+The [generator guide](choose-rng.md) covers Xoshiro256, SplittableRandom for
+forking streams, and ChaCha8, ChaCha12 and ChaCha20. Urandom includes uniform,
+normal, log-normal, exponential, triangular and Bernoulli distributions.
 
-The supplied generators cover the uses I care about:
+## Small probabilities and exact ratios
 
-- Xoshiro256: Very fast for non-cryptographic use.
-- SplittableRandom: Fast recursive generation of forked streams.
-- ChaCha8/12/20: Secure for cryptographic use.
+Both crates sample `random::<f64>()` on an evenly spaced grid in `[0, 1)`.
+Rand uses 53 random bits and urandom uses 52. For `f32` the counts are
+24 and 23 respectively.
 
-They are well-known algorithms recommended today for their use cases, which is why I
-do not see much value in exposing the generator as a consumer extension point.
-Applications can still define their own distributions.
+For rare events, `rng.chance(p)` compares `p` with a sample from
+[`Float01`](../src/distr/float01.rs), whose spacing gets finer toward zero.
+For example, `chance(1e-20)` can succeed. Rand's `random_bool` uses a
+[`Bernoulli`] threshold in multiples of `2^-64`, so `random_bool(1e-20)`
+always returns `false`.
 
-Urandom includes uniform, normal, log-normal, exponential, triangular, and Bernoulli distributions
-plus sampling algorithms. Rand plus `rand_distr` has far more.
-If your application needs those facilities, using rand is
-more sensible than pretending the smaller scope is an advantage.
+Integer ratios can be sampled exactly with `chance_ratio`. For example,
+`rng.chance_ratio(1, 3)` draws uniformly from `0..3` and succeeds on zero.
+That gives exactly one chance in three.
+Rand's [`random_ratio`] converts the ratio to `f64` and uses the same
+64-bit threshold as `random_bool`, so one third is approximate.
 
-## Stronger reproducibility
+## Reproducible replays
 
-My primary use case is a seeded generator for deterministic video game replays.
-Urandom treats the output of its publicly documented deterministic generators as stable
-across SemVer-compatible releases, provided the seed or state and the exact
-sequence of low-level calls are the same.
+My primary use case is deterministic video game replays. A recorded seed
+needs to reproduce the same stream on another machine.
 
-Higher-level distributions and sampling algorithms have a weaker guarantee:
-their behavior is preserved on a best-effort basis within a minor release and
-may change in a new minor release. Pin a minor release when those results are
-part of a recording.
+Rand's [reproducibility policy] distinguishes two kinds of deterministic
+[generators].
 
-Rand has its own stability policy, but it falls short of my use case:
-SmallRng is not stable across 32-bit and 64-bit targets:
+- `SmallRng` and `StdRng` can change algorithms in any release. Today
+  `SmallRng` uses xoshiro128++ on 32-bit targets and xoshiro256++ on
+  64-bit targets.
+- Named generators such as `Xoshiro256PlusPlus` and `ChaCha12Rng` are
+  portable. Rand expects their output to agree across platforms and patch
+  releases. The named ChaCha generators require the optional `chacha` feature.
 
-- They use different generators
-- `usize` and `isize` use different distributions
+Rand also aims for portability when sampling ranges. Its [`usize` sampler]
+uses 32-bit draws whenever the bounds allow it, even on 64-bit targets.
+Urandom supports both `usize` and `isize` ranges and produces the same results
+on 32-bit and 64-bit targets for ranges with fewer than `2^32` values
+that fit on both.
 
-With the `serde` feature, urandom can save and restore the state of its supported deterministic generators.
-That representation is covered by the same compatibility policy; see the [Serde data model].
+`urandom::seeded(seed)` always selects Xoshiro256. All of urandom's documented
+deterministic generators [preserve their streams](../src/rng.rs) across
+SemVer-compatible releases given the same seed or state and the same sequence
+of low-level calls and arguments. With `serde` enabled, this guarantee also
+covers [saved generator state][Serde data model].
+
+Both projects allow sampling algorithms to change in a minor release.
+Urandom preserves their results across patch releases on a best-effort
+basis. Pin the minor version for replays that depend on higher-level
+operations such as `shuffle`.
 
 ## Performance
 
 The [benchmarks] compare urandom with rand 0.10.5 on a Ryzen 7 7800X3D.
-These figures use the median timings from five runs. The differences depend
-on the CPU, compiler, target features and workload.
+The throughput differences are based on the median time for each operation
+across five runs and depend on the CPU, compiler and workload.
 
-- ChaCha12 produced about 5% more `u32` values and 10% more `u64` and `f64`
-  values per second. Throughput was 3% lower for 32-byte fills and within
-  1% of rand's for both 1 KiB fills and alternating `u32` draws with 256-byte fills.
-- Xoshiro256 produced about 5% more `f64` values per second. Throughput for
-  `u32`, `u64` and 1 KiB fills was within 2% of rand's.
-- Urandom sampled 17% more integers per second with one-off ranges and 3%
-  more with a reusable uniform sampler. Both paths use the same unbiased
-  multiply-and-reject algorithm in urandom.
+- With ChaCha12, urandom produced 3% more `u32`, 10% more `u64` and 9% more
+  `f64` values per second. Throughput was 12% higher for 32-byte fills,
+  3.5% lower for 1 KiB fills and within 1% of rand's for the mixed workload.
+- With Xoshiro256, urandom generated and summed 22% more `u32` and 13% more
+  `f64` values per second. Throughput for `u64` sums and 1 KiB fills was
+  within 1% of rand's.
+- For `u32` values in `500..20000`, urandom sampled 17% more values per
+  second with a one-off range and 4% more with a reusable sampler.
 
-Urandom is optimized for 64-bit systems with fast full-width multiplication.
-It uses the same generators on 32-bit systems for full compatibility, so those targets pay a performance cost.
+Both `f64` comparisons measure the default grids described above. For this
+integer range, urandom uses 64-bit draws and unbiased sampling in both
+cases. Rand uses 32-bit draws and its one-off path can introduce a small
+bias with default features.
 
 ## Try urandom
 
@@ -163,7 +168,15 @@ Those are the choices I want in my own projects and the reason I continue to bui
 I hope it makes randomness a small, well-shaped part of your program.
 
 [`rand`]: https://docs.rs/rand/0.10.5/rand/
+[prelude]: https://docs.rs/rand/0.10.5/rand/prelude/
+[thread-local generator]: https://docs.rs/rand/0.10.5/rand/rngs/struct.ThreadRng.html
+[make_rng]: https://docs.rs/rand/0.10.5/rand/fn.make_rng.html
+[`Bernoulli`]: https://docs.rs/rand/0.10.5/rand/distr/struct.Bernoulli.html#precision
+[`random_ratio`]: https://docs.rs/rand/0.10.5/src/rand/distr/bernoulli.rs.html#143-151
+[reproducibility policy]: https://rust-random.github.io/book/crate-reprod.html
+[generators]: https://docs.rs/rand/0.10.5/rand/rngs/
+[`usize` sampler]: https://docs.rs/rand/0.10.5/rand/distr/uniform/struct.UniformUsize.html
 [`rand_distr`]: https://docs.rs/rand_distr/latest/rand_distr/
-[`getrandom`]: https://crates.io/crates/getrandom
+[`getrandom`]: https://docs.rs/getrandom/0.3.4/getrandom/
 [benchmarks]: benchmarks-rand.md
 [Serde data model]: serde.md

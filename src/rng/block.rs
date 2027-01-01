@@ -75,8 +75,8 @@ impl<T: BlockRng> BlockRngImpl<T> {
 		// Only a word straddling two buffers needs to splice bytes together.
 		if index < size {
 			let mut word = MaybeUninit::<[u8; N]>::uninit();
-			self.fill_bytes(word.as_mut());
-			// SAFETY: fill_bytes initializes every byte of the word.
+			self.fill_bytes_slow(word.as_mut());
+			// SAFETY: fill_bytes_slow initializes every byte of the word.
 			return unsafe { word.assume_init() };
 		}
 		self.state.generate(&mut self.random);
@@ -94,8 +94,21 @@ impl<T: BlockRng> BlockRngImpl<T> {
 		u64::from_le_bytes(self.next_word())
 	}
 
+	// Inline cached copies so fixed-size fills can use a constant-length copy.
+	#[inline]
+	pub fn fill_bytes(&mut self, buf: &mut [MaybeUninit<u8>]) {
+		let start = self.index as usize;
+		if let Some(src) = pod::bytes(&self.random).get(start..).and_then(|s| s.get(..buf.len())) {
+			buf.write_copy_of_slice(src);
+			self.index += buf.len() as u32;
+		}
+		else {
+			self.fill_bytes_slow(buf);
+		}
+	}
+
 	#[inline(never)]
-	pub fn fill_bytes(&mut self, mut buf: &mut [MaybeUninit<u8>]) {
+	fn fill_bytes_slow(&mut self, mut buf: &mut [MaybeUninit<u8>]) {
 		// Drain the cache before generating more output so consecutive fills stay in stream order.
 		let block_size = mem::size_of_val(&self.random);
 		let start = self.index as usize;
