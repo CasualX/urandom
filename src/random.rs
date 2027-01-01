@@ -439,6 +439,10 @@ impl<R: Rng + ?Sized> Random<R> {
 	/// sampler cannot be constructed, or if the sampled value falls in the unused
 	/// remainder when the positive weights sum to less than `total`.
 	///
+	/// If the positive weights sum to more than `total`, earlier indices take
+	/// priority. For example, with `total = 10`, integer weights `[7, 5, 2]`
+	/// give the same selection probabilities as `[7, 3, 0]`.
+	///
 	/// With floating-point weights, rounding during sampling or subtraction can
 	/// leave the sampled value unassigned even when `total` equals the sum of the
 	/// positive weights. In that case this method returns `None`. To guarantee a
