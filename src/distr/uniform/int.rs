@@ -17,6 +17,23 @@ fn wmul64(a: u64, b: u64) -> (u64, u64) {
 	let lsw = (full & MASK64) as u64;
 	(msw, lsw)
 }
+
+cfg_select! {
+	target_arch = "wasm32" => {
+		// A 32-bit range needs only two i64 multiplies, avoiding Wasm's u128 helper.
+		#[inline]
+		fn wmul64x32(a: u64, b: u64) -> (u64, u64) {
+			debug_assert!(b <= MASK32);
+			let lo = (a & MASK32) * b;
+			let hi = (a >> 32) * b + (lo >> 32);
+			(hi >> 32, (hi << 32) | (lo & MASK32))
+		}
+	}
+	_ => {
+		use self::wmul64 as wmul64x32;
+	}
+}
+
 #[inline]
 fn wmul128(a: u128, b: u128) -> (u128, u128) {
 	// Compute the 256-bit product from four 64-bit limb products.
@@ -166,8 +183,8 @@ impl_uniform_int! { u8, u8, u32, next_u32, wmul32 }
 impl_uniform_int! { i16, u16, u32, next_u32, wmul32 }
 impl_uniform_int! { u16, u16, u32, next_u32, wmul32 }
 
-impl_uniform_int! { i32, u32, u64, next_u64, wmul64 }
-impl_uniform_int! { u32, u32, u64, next_u64, wmul64 }
+impl_uniform_int! { i32, u32, u64, next_u64, wmul64x32 }
+impl_uniform_int! { u32, u32, u64, next_u64, wmul64x32 }
 
 impl_uniform_int! { i64, u64, u64, next_u64, wmul64 }
 impl_uniform_int! { u64, u64, u64, next_u64, wmul64 }
@@ -178,9 +195,9 @@ impl_uniform_int! { u128, u128, u128, random, wmul128 }
 // Interestingly make usize/isize use the same code paths
 // This keeps the result deterministic regardless of pointer width
 #[cfg(target_pointer_width = "32")]
-impl_uniform_int! { isize, u32, u64, next_u64, wmul64 }
+impl_uniform_int! { isize, u32, u64, next_u64, wmul64x32 }
 #[cfg(target_pointer_width = "32")]
-impl_uniform_int! { usize, u32, u64, next_u64, wmul64 }
+impl_uniform_int! { usize, u32, u64, next_u64, wmul64x32 }
 
 #[cfg(target_pointer_width = "64")]
 impl_uniform_int! { isize, u64, u64, next_u64, wmul64 }
